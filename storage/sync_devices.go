@@ -19,6 +19,9 @@ type SyncDevice struct {
  UploadGranted bool
  TreeGranted bool
  ReceiveGranted bool
+	// Mavae marks a credential issued to the Mavae assistant ("mv1." tokens).
+	// It is accepted only by the /api/mavae routes, never by desktop sync.
+	Mavae bool
 	ID string
 	UserID uint
 	Name string

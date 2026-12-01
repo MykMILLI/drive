@@ -1,0 +1,53 @@
+# Mavae in Drive
+
+Mavae is the MILLITOP family assistant. She already lives in MILLITOP TV and Home Hub; this lets her work with a person's Drive too, so the same Mavae can find a file, play it on the TV, save a note, or save a playlist from whichever app you're in.
+
+## Linking (once per person)
+
+Each person links Mavae to their own Drive. It uses the same pairing flow as Drive Desktop:
+
+1. In MILLITOP TV or Home Hub, ask Mavae to link your Drive. She starts a pairing request and gives you a link.
+2. The link opens **Settings → Connect** in Drive. Sign in as yourself and check the request says it is from Mavae.
+3. Press **Link Mavae to my Drive**. Drive hands the credential to Mavae directly (the browser never sees it).
+
+Her credential starts with `mv1.`, belongs to one Drive user, expires after 90 days, and appears in **Settings → Desktop sync → Registered devices** as "Mavae assistant". Revoke it there at any time. It also stops working if that user's password or scope changes.
+
+The credential only works on the routes below. Desktop sync credentials (`ds1.`) are rejected here, and `mv1.` credentials are rejected by the sync routes.
+
+## What she can and can't do
+
+She acts as the linked user, so that user's permissions and rules apply on every call.
+
+| Can | Can't |
+| --- | --- |
+| Search file and folder names | Delete anything |
+| Read a plain-text file when asked about it (first 64 KiB) | Replace or overwrite an existing file |
+| Hand the TV a short-lived link to play video, music or a picture | Read inside PDFs, Office files or other binary files |
+| Create notes in `/Notes` and playlists in `/Playlists` | Follow symlinks, or touch hidden (dot-prefixed) files and folders |
+| Create folders; move or rename files and folders | Move `/Projects`, `/Notes` or `/Playlists` themselves |
+
+New notes and playlists never replace a file: if the name is taken she saves `Name (2)`, `Name (3)`, and so on.
+
+## API
+
+All routes are under `/api/mavae` and use `Authorization: Bearer mv1.…`, except the stream route, which is authorised by its signed link.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /whoami` | Which user she is acting as, and whether they can create and organize |
+| `GET /search?q=&kind=&limit=` | `kind` is `any`, `video`, `audio`, `image`, `text`, `document` or `folder`; at most 25 results |
+| `GET /file?path=` | Details, plus the text of a plain-text file |
+| `POST /note` `{title, body}` | Saves `/Notes/<title>.md` |
+| `POST /playlist` `{name, items:[{title, ref}]}` | Saves `/Playlists/<name>.m3u8`; `ref` is a Drive path or an http(s) link |
+| `POST /folder` `{path}` | Creates a folder |
+| `POST /move` `{from, to}` | Moves or renames; refuses if the target exists |
+| `POST /stream-url` `{path}` | Returns `{url, expiresAt, …}` valid for 6 hours |
+| `GET /stream?t=` | Serves the file (range requests supported) |
+
+Errors come back as `{"error": "…"}` with a message that is safe to show the person.
+
+## Notes for operators
+
+- Pairing requests are held in memory for 5 minutes, as with Drive Desktop. Restarting Drive cancels pending links but not issued credentials.
+- There is no rate limit on these routes yet. Put one at the edge if Drive is exposed to the internet.
+- Stream links are bearer links: anyone who has one can fetch that single file until it expires, the password changes, or the user is removed.

@@ -44,6 +44,7 @@ func NewHandler(
 
 	r.HandleFunc("/health", healthHandler)
 	r.PathPrefix("/static").Handler(static)
+	r.Handle("/manifest.webmanifest", monkey(manifestHandler, ""))
 	r.NotFoundHandler = index
 
 	api := r.PathPrefix("/api").Subrouter()

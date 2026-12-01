@@ -34,7 +34,7 @@
     <!-- Add to home screen for Android and modern mobile browsers -->
     <link
       rel="manifest"
-      id="manifestPlaceholder"
+      href="[{[ .BaseURL ]}]/manifest.webmanifest"
       crossorigin="use-credentials"
     />
     <meta
@@ -42,7 +42,7 @@
       content="[{[ if .Color -]}][{[ .Color ]}][{[ else ]}]#2f6fed[{[ end ]}]"
     />
 
-    <!-- Inject Some Variables and generate the manifest json -->
+    <!-- Inject some variables (the install manifest is served at /manifest.webmanifest) -->
     <script>
       // We can assign JSON directly
       window.FileBrowser = [{[ .Json ]}];
@@ -50,37 +50,6 @@
       window.__prependStaticUrl = (url) => {
         return `${window.FileBrowser.StaticURL}/${url.replace(/^\/+/, "")}`;
       };
-      var dynamicManifest = {
-        name: window.FileBrowser.Name || "Drive",
-        short_name: window.FileBrowser.Name || "Drive",
-        icons: [
-          {
-            src:
-              window.location.origin +
-              window.__prependStaticUrl("/img/icons/android-chrome-192x192.png?v=millitop-brand-1"),
-            sizes: "192x192",
-            type: "image/png",
-          },
-          {
-            src:
-              window.location.origin +
-              window.__prependStaticUrl("/img/icons/android-chrome-512x512.png?v=millitop-brand-1"),
-            sizes: "512x512",
-            type: "image/png",
-          },
-        ],
-        start_url: window.location.origin + window.FileBrowser.BaseURL,
-        display: "standalone",
-        background_color: "#ffffff",
-        theme_color: window.FileBrowser.Color || "#455a64",
-      };
-
-      const stringManifest = JSON.stringify(dynamicManifest);
-      const blob = new Blob([stringManifest], { type: "application/json" });
-      const manifestURL = URL.createObjectURL(blob);
-      document
-        .querySelector("#manifestPlaceholder")
-        .setAttribute("href", manifestURL);
     </script>
 
     <style>

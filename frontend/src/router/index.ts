@@ -16,6 +16,7 @@ import Starred from "@/views/Starred.vue";
 import SharedLinks from "@/views/Shared.vue";
 import Projects from "@/views/Projects.vue";
 import Project from "@/views/Project.vue";
+import Mavae from "@/views/Mavae.vue";
 import { useAuthStore } from "@/stores/auth";
 import { baseURL, name } from "@/utils/constants";
 import i18n from "@/i18n";
@@ -31,6 +32,7 @@ const titles = {
   SharedLinks: "drive.sharedLinks",
   Projects: "projects.title",
   Project: "projects.title",
+  Mavae: "mavae.title",
   Settings: "sidebar.settings",
   ProfileSettings: "settings.profileSettings",
   Shares: "settings.shareManagement",
@@ -137,6 +139,20 @@ const routes = [
         path: ":id",
         name: "Project",
         component: Project,
+      },
+    ],
+  },
+  {
+    path: "/mavae",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Mavae",
+        component: Mavae,
       },
     ],
   },

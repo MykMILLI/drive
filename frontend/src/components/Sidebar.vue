@@ -193,6 +193,11 @@ export default {
           icon: "account_tree",
           label: this.$t("projects.nav"),
         },
+        {
+          to: "/mavae",
+          icon: "auto_awesome",
+          label: this.$t("mavae.nav"),
+        },
         ...(this.user?.perm.share
           ? [
               {

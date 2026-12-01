@@ -22,6 +22,7 @@ import (
 type desktopPairRequest struct {
     ID string
     Name string
+    Kind string
     Challenge string
     Expires time.Time
     LastPoll time.Time
@@ -68,8 +69,10 @@ var desktopPairStartHandler = func(w http.ResponseWriter, r *http.Request, d *da
     var body struct {
         Name string `json:"name"`
         Challenge string `json:"challenge"`
+        Kind string `json:"kind"`
     }
     if err := desktopPairJSON(w, r, &body); err != nil { return http.StatusBadRequest, nil }
+    if body.Kind != "" && body.Kind != desktopPairKindMavae { return http.StatusBadRequest, nil }
     body.Name = strings.TrimSpace(body.Name)
     challenge, err := base64.RawURLEncoding.DecodeString(body.Challenge)
     if err != nil || len(challenge) != sha256.Size || len(body.Challenge) != 43 ||
@@ -95,7 +98,7 @@ var desktopPairStartHandler = func(w http.ResponseWriter, r *http.Request, d *da
     if _, err := rand.Read(random[:]); err != nil { return http.StatusInternalServerError, err }
     id := hex.EncodeToString(random[:])
     desktopPairs.Requests[id] = &desktopPairRequest{
-        ID: id, Name: body.Name, Challenge: body.Challenge,
+        ID: id, Name: body.Name, Kind: body.Kind, Challenge: body.Challenge,
         Expires: now.Add(5 * time.Minute), Store: d.store,
     }
     desktopPairs.Starts++
@@ -116,7 +119,7 @@ var desktopPairInfoHandler = withUser(func(w http.ResponseWriter, r *http.Reques
     if pending == nil || pending.Store != d.store { return http.StatusNotFound, nil }
     return renderJSON(w, r, map[string]any{
         "name": pending.Name, "expiresAt": pending.Expires,
-        "approved": pending.Token != "",
+        "approved": pending.Token != "", "kind": pending.Kind,
     })
 })
 
@@ -130,6 +133,11 @@ var desktopPairApproveHandler = withUser(func(w http.ResponseWriter, r *http.Req
         AllowUploads bool `json:"allowUploads"`
     }
     if err := desktopPairJSON(w, r, &body); err != nil { return http.StatusBadRequest, nil }
+    // What the request is for was fixed when it started; the approver cannot
+    // turn a desktop request into a Mavae link or the other way around.
+    if desktopPairKind(d, body.ID) == desktopPairKindMavae {
+        return mavaeApprovePairing(w, r, d, body.ID)
+    }
     if body.AllowUploads && !d.user.Perm.Create { return http.StatusForbidden, nil }
     root, err := driveSyncRoot(body.Root)
     if err != nil { return http.StatusBadRequest, err }

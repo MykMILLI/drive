@@ -4,6 +4,24 @@
     <div class="card-content">
       <p v-if="error" role="alert" class="connect-error">{{ error }}</p>
       <p v-if="loading">Loading connection request...</p>
+      <template v-else-if="request && !done && request.kind === 'mavae'">
+        <p><strong>{{ request.name }}</strong> is asking to link to your Drive.</p>
+        <p>Approve only if you just asked Mavae to link your Drive. The displayed name is supplied by the requester and is not proof of identity.</p>
+        <p>Signed in as: <strong>{{ auth.user?.username }}</strong></p>
+        <p>Mavae will act as this account, so she can only do what you can do here. With your approval she can:</p>
+        <ul>
+          <li>search your files and folders by name;</li>
+          <li>read a text file when you ask her about it;</li>
+          <li>play your videos, music and pictures on your TV;</li>
+          <li>create notes (in <code>/Notes</code>) and playlists (in <code>/Playlists</code>);</li>
+          <li>create folders and move or rename files.</li>
+        </ul>
+        <p>She cannot delete anything or replace an existing file. You can remove her access at any time from Settings, in the device list. The link expires after 90 days.</p>
+        <button class="button" type="button" :disabled="busy || request.approved" @click="approve">{{ busy ? "Linking..." : "Link Mavae to my Drive" }}</button>
+        <button class="button" type="button" :disabled="busy" @click="router.push('/files/')">Cancel</button>
+        <p v-if="request.approved">Already approved. Return to Mavae.</p>
+        <small>Request expires: {{ new Date(request.expiresAt).toLocaleString() }}</small>
+      </template>
       <template v-else-if="request && !done">
         <p>A desktop application named <strong>{{ request.name }}</strong> is asking to connect.</p>
         <p>Approve only if you just clicked Connect in your own desktop app. The displayed name is supplied by that app and is not proof of identity.</p>
@@ -20,7 +38,8 @@
         <p v-if="request.approved">Already approved. Return to the desktop app.</p>
         <small>Request expires: {{ new Date(request.expiresAt).toLocaleString() }}</small>
       </template>
-      <p v-if="done" role="status">Computer approved. Return to Drive Desktop to finish setup. You can close this tab.</p>
+      <p v-if="done && request?.kind === 'mavae'" role="status">Mavae is linked to your Drive. Go back to Mavae and ask her again. You can close this tab.</p>
+      <p v-else-if="done" role="status">Computer approved. Return to Drive Desktop to finish setup. You can close this tab.</p>
     </div>
   </section>
 </template>
@@ -33,7 +52,7 @@ import { useAuthStore } from "@/stores/auth";
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
-const request = ref<{ name: string; expiresAt: string; approved: boolean } | null>(null);
+const request = ref<{ name: string; expiresAt: string; approved: boolean; kind?: string } | null>(null);
 const root = ref("");
 const allowUploads = ref(false);
 const error = ref("");
@@ -56,7 +75,9 @@ async function approve() {
   try {
     await fetchJSON("/api/sync/pair/approve", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, root: root.value, allowUploads: allowUploads.value }),
+      body: JSON.stringify(request.value.kind === "mavae"
+        ? { id, root: "", allowUploads: false }
+        : { id, root: root.value, allowUploads: allowUploads.value }),
     });
     done.value = true;
   } catch (e) { error.value = describe(e); }

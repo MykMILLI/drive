@@ -116,7 +116,8 @@
           <li v-for="device in devices" :key="device.id">
             <div>
               <strong>{{ device.name }}</strong>
-              <code>{{ device.root }}</code>
+              <code v-if="device.mavae">Mavae assistant</code>
+              <code v-else>{{ device.root }}</code>
               <small>
                 {{ expired(device) ? "Expired" : "Expires" }}:
                 {{ formatDate(device.expiresAt) }}

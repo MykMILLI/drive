@@ -5,6 +5,8 @@ export interface SyncDevice {
   id: string;
   name: string;
   root: string;
+  /** True for a link to the Mavae assistant rather than a desktop. */
+  mavae?: boolean;
   createdAt: string;
   expiresAt: string;
 }

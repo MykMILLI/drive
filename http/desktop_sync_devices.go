@@ -20,6 +20,7 @@ type driveSyncDeviceView struct {
 	ID string `json:"id"`
 	Name string `json:"name"`
 	Root string `json:"root"`
+	Mavae bool `json:"mavae"`
 	CreatedAt time.Time `json:"createdAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
@@ -29,6 +30,7 @@ func driveSyncPublicDevice(device storage.SyncDevice) driveSyncDeviceView {
 		ID: device.ID,
 		Name: device.Name,
 		Root: device.Root,
+		Mavae: device.Mavae,
 		CreatedAt: device.CreatedAt,
 		ExpiresAt: device.ExpiresAt,
 	}

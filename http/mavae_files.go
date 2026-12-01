@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -436,11 +437,22 @@ func mavaeOneLine(s string, max int) string {
 	return s
 }
 
-// mavaeRef accepts a Drive path or an http(s) address for a playlist entry.
+// mavaeTVRef is an opaque MILLITOP TV item (type/source/id, percent-encoded).
+// It carries no address, so a playlist saved from the TV never holds the
+// credentials that provider stream links can contain.
+var mavaeTVRef = regexp.MustCompile(`^millitop:[a-z]{3,10}/[A-Za-z0-9._~%-]{1,200}/[A-Za-z0-9._~%-]{1,400}$`)
+
+// mavaeRef accepts a Drive path, a MILLITOP TV item or an http(s) address for a playlist entry.
 func mavaeRef(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasPrefix(raw, "/") {
 		return mavaeCleanPath(raw)
+	}
+	if strings.HasPrefix(raw, "millitop:") {
+		if !mavaeTVRef.MatchString(raw) {
+			return "", mavaeInvalid("that MILLITOP TV item isn't valid")
+		}
+		return raw, nil
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(raw) > 2000 ||

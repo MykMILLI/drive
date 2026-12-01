@@ -286,7 +286,7 @@ func TestMavaeSavePlaylist(t *testing.T) {
 	}
 
 	var invalid mavaeInvalid
-	for _, ref := range []string{"javascript:alert(1)", "ftp://x/a", "file:///etc/passwd", "/../etc/passwd", "/a/.hidden", "relative/a.mp3", "http://x/a b", "", "http://"} {
+	for _, ref := range []string{"javascript:alert(1)", "millitop:movie/src/id with space", "millitop:../x/y", "millitop:movie//id", "millitop:movie/a", "ftp://x/a", "file:///etc/passwd", "/../etc/passwd", "/a/.hidden", "relative/a.mp3", "http://x/a b", "", "http://"} {
 		if _, err := mavaeSavePlaylist(fs, mavaeAllowAll, "Bad", []mavaePlaylistItem{{Ref: ref}}); err == nil {
 			t.Errorf("ref %q should be rejected", ref)
 		}
@@ -418,5 +418,21 @@ func TestMavaeStreamToken(t *testing.T) {
 		if _, err := mavaeVerifyStream(key, junk, now); err == nil {
 			t.Errorf("junk token %q accepted", junk)
 		}
+	}
+}
+
+func TestMavaeTVItemRefs(t *testing.T) {
+	dir := t.TempDir()
+	fs := afero.NewBasePathFs(afero.NewOsFs(), dir)
+	got, err := mavaeSavePlaylist(fs, mavaeAllowAll, "Road trip", []mavaePlaylistItem{
+		{Title: "Up", Ref: "millitop:movie/src-1/abc%20123"},
+		{Title: "Song", Ref: "millitop:song/lib.2/9"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := mavaeTestRead(t, dir, got)
+	if !strings.Contains(data, "#EXTINF:-1,Up\nmillitop:movie/src-1/abc%20123\n") {
+		t.Errorf("playlist missing TV item: %q", data)
 	}
 }

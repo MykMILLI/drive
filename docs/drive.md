@@ -54,6 +54,40 @@ This fork restyles File Browser as a modern cloud-storage app ("Drive") and adds
 - Magic links are sent with `create_user: false`, so the user must already exist in Supabase. Drive won't create Supabase accounts on its own.
 - OAuth and magic-link logins come back to `/login#access_token=...`. Drive checks the token against `GET /auth/v1/user` and then issues its own session.
 
+### One sign-in for Drive, Home Hub and MILLITOP TV
+
+All three use the same Supabase accounts, so a person signed in to one opens the others without typing a password:
+
+- **Home Hub:** the sidebar's **Open Drive** link (`/go/drive`, optionally `?to=/meetings`). Set `DRIVE_APP_URL` on Home Hub if Drive is not at `https://files.millitop.net`. Home Hub needs its Supabase service role key (it already has one for "Open MILLITOP TV").
+- **MILLITOP TV server:** `POST /api/device/drive/handoff` returns the one-time Drive link for the signed-in device. Set `DRIVE_PUBLIC_URL` if Drive is elsewhere.
+- **Drive:** `/login?sso=<one-time token>&redirect=/meetings`. The token is a Supabase magic-link token hash. Drive redeems it once against `POST /auth/v1/verify`, removes it from the address bar, and signs the person in.
+
+### When someone can't sign in
+
+Drive now logs the reason Supabase gave (never the password), for example `drive: supabase refused sign-in for you@x.com: HTTP 400 email_not_confirmed`, and shows the person a reason when it is safe to: "email not confirmed", "account disabled", "too many tries", or "your email domain is not allowed". A wrong password and an unknown email still look the same.
+
+To test an account without Drive in the way:
+
+```sh
+SUPABASE_URL=https://base.millitop.net SUPABASE_ANON_KEY=<anon key> scripts/check-login.sh you@millitop.net
+```
+
+It asks for the password without echoing it, and tells you whether Supabase accepts it, whether the email is confirmed, and what to fix. If Supabase accepts it but Drive refuses, check `auth.supabaseAllowedDomains` and the Drive log.
+
+## Meetings
+
+**Meetings** (sidebar) are simple: a name, a date, a project. Creating one generates the runner:
+
+- every in-scope project parent becomes an item (urgent and important = *Must cover*, important = *Should cover*, the rest = *FYI*; parked items are left out) with short bullet points, not paragraphs;
+- every open roadblock becomes a question with radio options. Pick one and press **Save**;
+- tap an item to cross it off. It stays locked while a question is unanswered or a needed follow-up has no owner;
+- **Quick sheet** is a one-page list by office and priority with a "must-cover only" switch; **Dashboard** is an office × priority grid you tap to expand; **Follow-ups & recap** collects owners and due dates and builds the recap;
+- opening a meeting (or **Refresh from project**) brings it up to date with its project and keeps your answers, ticks and follow-ups.
+
+Without a project, paste a list: `Office > Topic` per line, end with `!` for must-cover or `~` for FYI, and start a line with `-` for a bullet point.
+
+**Recap recipients are picked every time**, from an address book that remembers everyone you have sent a recap to (most used first). Meetings are JSON files in your Drive under `/Meetings`, the address book is `/Meetings/contacts.json`, and Mavae can read them but never delete or overwrite the folder.
+
 ## Custom share slugs
 
 - Allowed format: `^[a-z0-9][a-z0-9_-]{2,63}$`. Input is lowercased, and spaces become `-`.

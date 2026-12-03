@@ -194,6 +194,11 @@ export default {
           label: this.$t("projects.nav"),
         },
         {
+          to: "/meetings",
+          icon: "event_note",
+          label: this.$t("meetings.nav"),
+        },
+        {
           to: "/mavae",
           icon: "auto_awesome",
           label: this.$t("mavae.nav"),

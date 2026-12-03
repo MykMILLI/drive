@@ -59,6 +59,13 @@ export interface MeetingFollowUp {
   due: string;
   done: boolean;
   ts: number;
+  /** Somewhere to be to get it done (an errand, a site visit). */
+  place?: string;
+  /** When to be there: YYYY-MM-DD and HH:MM. */
+  date?: string;
+  time?: string;
+  /** The person chose to show this on the family calendar. */
+  calendar?: boolean;
 }
 
 /** Someone in the address book. */

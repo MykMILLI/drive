@@ -108,7 +108,7 @@
                   <span>This needs a follow-up</span>
                 </label>
                 <div v-for="f in followUpsFor(m, cur.id)" :key="f.id" class="fu" :class="{ un: !f.owner }">
-                  <span style="flex: 1; min-width: 0">{{ f.text }} <span class="o">· {{ f.owner || "no owner yet" }}</span><span v-if="f.due" class="small"> · by {{ f.due }}</span></span>
+                  <span style="flex: 1; min-width: 0">{{ f.text }} <span class="o">· {{ f.owner || "no owner yet" }}</span><span v-if="f.due" class="small"> · by {{ f.due }}</span><span v-if="f.place" class="small"> · at {{ f.place }}<template v-if="f.date"> on {{ f.date }}<template v-if="f.time"> {{ f.time }}</template></template></span><span v-if="f.calendar" class="badge f"> Family calendar</span></span>
                   <button class="btn" type="button" @click="dropFollowUp(f.id)">Remove</button>
                 </div>
                 <div v-if="cur.needsFollowup" class="form" style="grid-template-columns: 1fr 1fr 1fr auto">
@@ -117,6 +117,15 @@
                   <input v-model="fu.due" type="text" placeholder="By when" aria-label="Due" />
                   <button class="btn" type="button" :disabled="!fu.text.trim() || !fu.owner.trim()" @click="addFu(cur.id)">Add</button>
                 </div>
+                <div v-if="cur.needsFollowup" class="form" style="grid-template-columns: 2fr 1fr 1fr">
+                  <input v-model="fu.place" type="text" placeholder="Somewhere to go? (optional)" aria-label="Place" />
+                  <input v-model="fu.date" type="date" aria-label="Date" />
+                  <input v-model="fu.time" type="time" aria-label="Time" />
+                </div>
+                <label v-if="cur.needsFollowup && fu.place.trim() && fu.date" class="opt" style="min-height: 40px">
+                  <input v-model="fu.calendar" type="checkbox" />
+                  <span>Show on the family calendar (the whole family will see it)</span>
+                </label>
               </div>
               </template>
             </div>
@@ -389,12 +398,24 @@ const save = (id: string, qid: string) => {
 };
 const reopen = (id: string, qid: string) => m.value && apply(clearAnswer(m.value, id, qid));
 
-const fu = reactive({ text: "", owner: "", due: "" });
+const fu = reactive({ text: "", owner: "", due: "", place: "", date: "", time: "", calendar: false });
 const setFollowup = (id: string, on: boolean) => m.value && apply(setNeedsFollowup(m.value, id, on));
 const addFu = (id: string) => {
   if (!m.value) return;
-  apply(addFollowUp(m.value, id, { text: fu.text, owner: fu.owner, due: fu.due }));
-  fu.text = fu.owner = fu.due = "";
+  apply(
+    addFollowUp(m.value, id, {
+      text: fu.text,
+      owner: fu.owner,
+      due: fu.due,
+      place: fu.place,
+      date: fu.date,
+      time: fu.time,
+      // Only a place with a day can go on the calendar, and only if they ticked it.
+      calendar: fu.calendar && !!fu.place.trim() && !!fu.date,
+    })
+  );
+  fu.text = fu.owner = fu.due = fu.place = fu.date = fu.time = "";
+  fu.calendar = false;
 };
 const dropFollowUp = (id: string) => m.value && apply(removeFollowUp(m.value, id));
 const flipFollowUp = (id: string) => m.value && apply(toggleFollowUp(m.value, id));

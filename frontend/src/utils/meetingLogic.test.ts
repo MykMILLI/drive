@@ -4,6 +4,7 @@ import type { Project } from "@/types/projects";
 import {
   addContact,
   addLine,
+  mavaeBrief,
   addOption,
   addQuestion,
   blankItem,
@@ -322,3 +323,31 @@ describe("editing an item", () => {
 function meetingWith(items: any[]): Meeting {
   return { id: "m", title: "t", date: "", time: "", minutes: 0, audience: "", projectId: "", items, followups: [], recipients: [], status: "draft", createdAt: 1, updatedAt: 1 };
 }
+
+describe("where and when, and Mavae's summary", () => {
+  it("keeps a place, day and time on a follow-up and drops junk", () => {
+    const it = blankItem("Site visit", "", "M", [], 1);
+    it.id = "iv";
+    let m = meetingWith([it]);
+    m = addFollowUp(m, "iv", { text: "Walk the annex", owner: "Mykal", due: "", place: "  Annex, 12 Main St ", date: "2026-12-10", time: "09:30", calendar: true });
+    m = addFollowUp(m, "iv", { text: "Bad", owner: "x", due: "", place: "", date: "Dec 10", time: "9am", calendar: false });
+    expect(m.followups[0]).toMatchObject({ place: "Annex, 12 Main St", date: "2026-12-10", time: "09:30", calendar: true });
+    expect(m.followups[1].date).toBeUndefined();
+    expect(m.followups[1].time).toBeUndefined();
+    expect(m.followups[1].calendar).toBeUndefined();
+    const back = normalizeMeeting(JSON.parse(JSON.stringify(m)))!;
+    expect(back.followups[0].calendar).toBe(true);
+  });
+  it("builds a brief with no email addresses", () => {
+    const it = blankItem("Core", "Main", "H", ["x"], 1);
+    it.id = "i1";
+    let m = meetingWith([it]);
+    m.recipients = ["boss@example.com"];
+    m = addFollowUp(m, "i1", { text: "Order cables", owner: "Dana", due: "Dec 8" });
+    const b = mavaeBrief(m);
+    expect(JSON.stringify(b)).not.toContain("example.com");
+    expect(b.followups[0]).toMatchObject({ text: "Order cables", owner: "Dana", done: false });
+    expect(b.points[0].name).toBe("Core");
+    expect(JSON.stringify(b).length).toBeLessThan(8000);
+  });
+});

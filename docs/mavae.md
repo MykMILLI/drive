@@ -50,6 +50,13 @@ All routes are under `/api/mavae` and use `Authorization: Bearer mv1.…`, excep
 
 Errors come back as `{"error": "…"}` with a message that is safe to show the person.
 
+## Meeting context and the family calendar
+
+- **Meeting summaries.** Each time a meeting is saved, Drive also writes `/Meetings/<id>.brief.txt`: a small JSON summary (title, date, status, points, decisions, follow-ups; no email addresses). Mavae reads these to answer questions about meetings from the Mavae app, MILLITOP TV or Home Hub. Meetings saved before this update get their summary the next time they are saved.
+- **Follow-up place, date and time.** A follow-up can carry a place, date and time, and a "Show on the family calendar" box. Ticking the box counts as consent to share it.
+- **Writes.** From the Home Hub Mavae app, Mavae can add follow-ups to your Daily Agenda or to-dos (`todo.add`, `agenda.add`). A dated agenda entry with a place also appears on the family calendar, and she tells you so before she does it. TV and the Mavae app can answer meeting questions but do not write to Home Hub.
+- **Professional depth.** When a question calls for it she draws on thirty-plus years as an executive assistant, underwriter, English teacher, business executive and lawyer, on top of CIO/CTO and project management. She says once that she is not a licensed attorney or underwriter of record, and when a professional is needed.
+
 ## Notes for operators
 
 - Pairing requests are held in memory for 5 minutes, as with Drive Desktop. Restarting Drive cancels pending links but not issued credentials.

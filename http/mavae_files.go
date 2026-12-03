@@ -65,7 +65,7 @@ var (
 	// atomic with respect to other Mavae requests in this process.
 	mavaeMu sync.Mutex
 
-	mavaeReserved = map[string]bool{"/Projects": true, mavaeNotesDir: true, mavaePlaylistsDir: true}
+	mavaeReserved = map[string]bool{"/Projects": true, "/Meetings": true, mavaeNotesDir: true, mavaePlaylistsDir: true}
 )
 
 var mavaeExtKinds = func() map[string]string {

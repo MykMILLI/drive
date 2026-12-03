@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -56,6 +58,63 @@ type supabaseCred struct {
 	Username    string `json:"username"`
 	Password    string `json:"password"`
 	AccessToken string `json:"accessToken"`
+	// TokenHash is a one-time Supabase sign-in token handed over by Home Hub
+	// or MILLITOP TV so a person who is already signed in there is signed in
+	// to Drive too (single sign-on). It works once and expires quickly.
+	TokenHash string `json:"tokenHash"`
+}
+
+// SignInError is a refusal with a reason that is safe to show the person
+// (it never reveals anything they did not already prove they know). It still
+// counts as os.ErrPermission, so callers answer 403.
+type SignInError struct{ Reason string }
+
+func (e *SignInError) Error() string { return e.Reason }
+
+// Is makes errors.Is(err, os.ErrPermission) true.
+func (e *SignInError) Is(target error) bool { return target == os.ErrPermission }
+
+// tokenHashPattern is what a Supabase one-time token hash looks like.
+var tokenHashPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,200}$`)
+
+// gotrueError is the error body GoTrue sends back.
+type gotrueError struct {
+	Code    interface{} `json:"code"`
+	ErrCode string      `json:"error_code"`
+	Err     string      `json:"error"`
+	Desc    string      `json:"error_description"`
+	Msg     string      `json:"msg"`
+	Message string      `json:"message"`
+}
+
+// reason reduces a GoTrue error body to a short machine word for the log,
+// e.g. invalid_credentials, email_not_confirmed, user_banned.
+func (g gotrueError) reason() string {
+	for _, v := range []string{g.ErrCode, g.Err} {
+		if v != "" {
+			return v
+		}
+	}
+	for _, v := range []string{g.Msg, g.Message, g.Desc} {
+		if v != "" {
+			return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(v), " ", "_"))
+		}
+	}
+	return "unknown"
+}
+
+// signInRefusal turns a GoTrue refusal into what the person is told. Wrong
+// password and unknown email stay the same answer on purpose.
+func signInRefusal(reason string) error {
+	switch {
+	case strings.Contains(reason, "email_not_confirmed"):
+		return &SignInError{Reason: "Your email address has not been confirmed yet. Open the confirmation email, or ask an admin to confirm it."}
+	case strings.Contains(reason, "user_banned"):
+		return &SignInError{Reason: "This account is disabled."}
+	case strings.Contains(reason, "over_request_rate_limit") || strings.Contains(reason, "rate_limit"):
+		return &SignInError{Reason: "Too many tries. Wait a minute and try again."}
+	}
+	return os.ErrPermission
 }
 
 // SupabaseUser is the subset of the GoTrue user object we rely on.
@@ -106,16 +165,21 @@ func (a *SupabaseAuth) Auth(r *http.Request, usr users.Store, stg *settings.Sett
 	)
 
 	switch {
+	case cred.TokenHash != "":
+		sbUser, err = a.verifyTokenHash(cred.TokenHash)
 	case cred.AccessToken != "":
 		sbUser, err = a.GetUser(cred.AccessToken)
 	case cred.Username != "" && cred.Password != "":
 		if strings.Contains(cred.Username, "@") {
-			sbUser, err = a.passwordGrant(cred.Username, cred.Password)
+			sbUser, err = a.passwordGrant(strings.ToLower(strings.TrimSpace(cred.Username)), cred.Password)
 		} else {
 			err = os.ErrPermission
 		}
 		// Break-glass: fall back to local accounts when allowed.
-		if errors.Is(err, os.ErrPermission) && a.AllowLocal {
+		// A refusal that carries a reason (email not confirmed, ...) is shown
+		// as is; only a plain wrong-password falls through to local accounts.
+		var refusal *SignInError
+		if errors.Is(err, os.ErrPermission) && !errors.As(err, &refusal) && a.AllowLocal {
 			return localAuth(usr, srv, cred.Username, cred.Password)
 		}
 	default:
@@ -157,8 +221,14 @@ func (a *SupabaseAuth) passwordGrant(email, password string) (*SupabaseUser, err
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized ||
-		resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnprocessableEntity {
-		return nil, os.ErrPermission
+		resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnprocessableEntity ||
+		resp.StatusCode == http.StatusTooManyRequests {
+		var ge gotrueError
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&ge)
+		// The reason (never the password) goes to the server log, so "my login
+		// doesn't work" can be traced instead of guessed at.
+		log.Printf("drive: supabase refused sign-in for %s: HTTP %d %s", email, resp.StatusCode, ge.reason())
+		return nil, signInRefusal(ge.reason())
 	}
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
@@ -168,6 +238,49 @@ func (a *SupabaseAuth) passwordGrant(email, password string) (*SupabaseUser, err
 	var tr supabaseTokenResponse
 	if err := json.NewDecoder(resp.Body).Decode(&tr); err != nil {
 		return nil, fmt.Errorf("supabase: decoding token response: %w", err)
+	}
+	if tr.User.Email == "" {
+		return nil, os.ErrPermission
+	}
+	return &tr.User, nil
+}
+
+// verifyTokenHash redeems a one-time Supabase sign-in token (made by Home Hub
+// or MILLITOP TV for a person who is already signed in there).
+func (a *SupabaseAuth) verifyTokenHash(hash string) (*SupabaseUser, error) {
+	hash = strings.TrimSpace(hash)
+	if !tokenHashPattern.MatchString(hash) {
+		return nil, os.ErrPermission
+	}
+	body, _ := json.Marshal(map[string]string{"type": "magiclink", "token_hash": hash})
+	req, err := http.NewRequest(http.MethodPost, a.endpoint("/verify"), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("apikey", a.AnonKey)
+
+	resp, err := a.httpClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("supabase: %w", err)
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity:
+		log.Printf("drive: supabase refused a one-time sign-in link: HTTP %d", resp.StatusCode)
+		return nil, &SignInError{Reason: "That sign-in link has expired or was already used. Sign in with your email and password."}
+	default:
+		return nil, fmt.Errorf("supabase: unexpected status %d", resp.StatusCode)
+	}
+
+	var tr supabaseTokenResponse
+	if err := json.NewDecoder(resp.Body).Decode(&tr); err != nil {
+		return nil, fmt.Errorf("supabase: decoding token response: %w", err)
+	}
+	if tr.User.Email == "" && tr.AccessToken != "" {
+		return a.GetUser(tr.AccessToken)
 	}
 	if tr.User.Email == "" {
 		return nil, os.ErrPermission
@@ -277,7 +390,9 @@ func (a *SupabaseAuth) isAdmin(u *SupabaseUser) bool {
 func (a *SupabaseAuth) provision(sb *SupabaseUser, usr users.Store, stg *settings.Settings, srv *settings.Server) (*users.User, error) {
 	email := strings.ToLower(strings.TrimSpace(sb.Email))
 	if !a.emailAllowed(email) {
-		return nil, os.ErrPermission
+		// They already proved who they are, so saying why is not a leak.
+		log.Printf("drive: %s signed in to Supabase but its domain is not in auth.supabaseAllowedDomains", email)
+		return nil, &SignInError{Reason: "Your email domain is not allowed on this Drive. Ask an admin to add it."}
 	}
 
 	user, err := usr.Get(srv.Root, srv.FollowExternalSymlinks, email)

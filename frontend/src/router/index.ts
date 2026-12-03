@@ -15,6 +15,8 @@ import Recent from "@/views/Recent.vue";
 import Starred from "@/views/Starred.vue";
 import SharedLinks from "@/views/Shared.vue";
 import Projects from "@/views/Projects.vue";
+import Meetings from "@/views/Meetings.vue";
+import Meeting from "@/views/Meeting.vue";
 import Project from "@/views/Project.vue";
 import Mavae from "@/views/Mavae.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -32,6 +34,8 @@ const titles = {
   SharedLinks: "drive.sharedLinks",
   Projects: "projects.title",
   Project: "projects.title",
+  Meetings: "meetings.title",
+  Meeting: "meetings.title",
   Mavae: "mavae.title",
   Settings: "sidebar.settings",
   ProfileSettings: "settings.profileSettings",
@@ -120,6 +124,25 @@ const routes = [
         path: "",
         name: "SharedLinks",
         component: SharedLinks,
+      },
+    ],
+  },
+  {
+    path: "/meetings",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Meetings",
+        component: Meetings,
+      },
+      {
+        path: ":id",
+        name: "Meeting",
+        component: Meeting,
       },
     ],
   },

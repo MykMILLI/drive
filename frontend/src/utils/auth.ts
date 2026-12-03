@@ -97,6 +97,31 @@ export async function loginWithToken(accessToken: string) {
   }
 }
 
+/**
+ * Single sign-on: redeems a one-time Supabase sign-in token that Home Hub or
+ * MILLITOP TV made for a person who is already signed in there.
+ */
+export async function loginWithTokenHash(tokenHash: string) {
+  const res = await fetch(`${baseURL}/api/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ tokenHash }),
+  });
+
+  const body = await res.text();
+
+  if (res.status === 200) {
+    parseToken(body);
+  } else {
+    throw new StatusError(
+      body || `${res.status} ${res.statusText}`,
+      res.status
+    );
+  }
+}
+
 export async function renew(jwt: string) {
   const res = await fetch(`${baseURL}/api/renew`, {
     method: "POST",

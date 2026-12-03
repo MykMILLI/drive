@@ -284,7 +284,12 @@ const submit = async (event: Event) => {
       if (e.status === 409) {
         error.value = t("login.usernameTaken");
       } else if (e.status === 403) {
-        error.value = t("login.wrongCredentials");
+        // The server says why when it is safe to ("email not confirmed",
+        // "domain not allowed"); otherwise it is just wrong credentials.
+        error.value =
+          supabase && e.message && !/^403\b/.test(e.message)
+            ? e.message
+            : t("login.wrongCredentials");
       } else if (e.status === 400) {
         const match = e.message.match(/minimum length is (\d+)/);
         if (match) {
@@ -340,7 +345,37 @@ const handleSupabaseReturn = async () => {
   }
 };
 
+/** Single sign-on from Home Hub / MILLITOP TV: /login?sso=<one-time token>. */
+const handleSingleSignOn = async () => {
+  const token = new URLSearchParams(window.location.search).get("sso");
+  if (!token) return false;
+  // Remove it from the address bar at once; it only works one time anyway.
+  const clean = new URLSearchParams(window.location.search);
+  clean.delete("sso");
+  const rest = clean.toString();
+  window.history.replaceState(
+    null,
+    "",
+    window.location.pathname + (rest ? `?${rest}` : "")
+  );
+  exchanging.value = true;
+  try {
+    await auth.loginWithTokenHash(token);
+    const redirect = redirectTarget();
+    sessionStorage.removeItem(REDIRECT_KEY);
+    router.push({ path: redirect });
+  } catch (e: any) {
+    exchanging.value = false;
+    error.value =
+      e instanceof StatusError && e.message && !/^\d{3}\b/.test(e.message)
+        ? e.message
+        : t("login.wrongCredentials");
+  }
+  return true;
+};
+
 onMounted(() => {
+  handleSingleSignOn();
   if (supabase) {
     handleSupabaseReturn();
     window.addEventListener("hashchange", handleSupabaseReturn);

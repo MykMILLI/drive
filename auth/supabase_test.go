@@ -25,6 +25,11 @@ func fakeGoTrue(t *testing.T) *httptest.Server {
 		case r.URL.Path == "/auth/v1/token" && r.URL.Query().Get("grant_type") == "password":
 			var b map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&b)
+			if b["email"] == "unconfirmed@example.com" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"code":400,"error_code":"email_not_confirmed","msg":"Email not confirmed"}`))
+				return
+			}
 			if b["password"] != "correct-horse" {
 				w.WriteHeader(http.StatusBadRequest)
 				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
@@ -33,6 +38,18 @@ func fakeGoTrue(t *testing.T) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"access_token": "tok",
 				"user":         map[string]any{"id": "u1", "email": b["email"], "app_metadata": map[string]any{}},
+			})
+		case r.URL.Path == "/auth/v1/verify":
+			var b map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			if b["type"] != "magiclink" || b["token_hash"] != "goodtokenhash1234567890" {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error_code":"otp_expired"}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": "tok",
+				"user":         map[string]any{"id": "u4", "email": "Mykal.Mills@Millitop.net", "app_metadata": map[string]any{}},
 			})
 		case r.URL.Path == "/auth/v1/user":
 			switch r.Header.Get("Authorization") {
@@ -144,5 +161,40 @@ func TestSupabaseLocalFallback(t *testing.T) {
 	}
 	if _, err := a.Auth(supabaseReq(`{"username":"admin","password":"wrong"}`), store, stg, srv); !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("expected wrong local password to fail, got %v", err)
+	}
+}
+
+func TestSupabaseOneTimeLinkSignsIn(t *testing.T) {
+	a, store, stg, srv := newSupabaseFixture(t)
+	u, err := a.Auth(supabaseReq(`{"tokenHash":"goodtokenhash1234567890"}`), store, stg, srv)
+	if err != nil || u.Username != "mykal.mills@millitop.net" {
+		t.Fatalf("expected single sign-on, got %+v %v", u, err)
+	}
+	// A used, expired or malformed link is refused, with a reason for the first two.
+	var se *SignInError
+	if _, err := a.Auth(supabaseReq(`{"tokenHash":"expiredtokenhash123456"}`), store, stg, srv); !errors.As(err, &se) || !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected a SignInError, got %v", err)
+	}
+	if _, err := a.Auth(supabaseReq(`{"tokenHash":"../etc"}`), store, stg, srv); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected malformed token to be refused, got %v", err)
+	}
+}
+
+func TestSupabaseUnconfirmedEmailSaysWhy(t *testing.T) {
+	a, store, stg, srv := newSupabaseFixture(t)
+	_, err := a.Auth(supabaseReq(`{"username":" Unconfirmed@Example.com ","password":"x"}`), store, stg, srv)
+	var se *SignInError
+	if !errors.As(err, &se) || !strings.Contains(se.Reason, "not been confirmed") {
+		t.Fatalf("expected an email-not-confirmed reason, got %v", err)
+	}
+}
+
+func TestSupabaseDomainRefusalSaysWhy(t *testing.T) {
+	a, store, stg, srv := newSupabaseFixture(t)
+	a.AllowedDomains = []string{"corp.com"}
+	_, err := a.Auth(supabaseReq(`{"username":"alice@example.com","password":"correct-horse"}`), store, stg, srv)
+	var se *SignInError
+	if !errors.As(err, &se) || !strings.Contains(se.Reason, "domain") {
+		t.Fatalf("expected a domain reason, got %v", err)
 	}
 }

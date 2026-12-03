@@ -167,6 +167,15 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 		user, err := auther.Auth(r, d.store.Users, d.settings, d.server)
 		switch {
 		case errors.Is(err, os.ErrPermission):
+			// A sign-in refusal may carry a reason that is safe to show
+			// ("email not confirmed", "domain not allowed").
+			var se *fbAuth.SignInError
+			if errors.As(err, &se) {
+				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(se.Reason))
+				return 0, nil
+			}
 			return http.StatusForbidden, nil
 		case err != nil:
 			return http.StatusInternalServerError, err

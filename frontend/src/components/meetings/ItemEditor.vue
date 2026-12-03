@@ -69,6 +69,11 @@
       <div class="small" style="margin-top: 6px">A new question starts with the usual answers. Edit them, and tick the ones that mean a follow-up is needed.</div>
     </div>
 
+    <div>
+      <h3 style="margin-bottom: 6px">LINKS, DOCUMENTS AND VIDEOS</h3>
+      <link-list :links="item.links" empty="Nothing attached to this point yet." @add="(u, n, k) => emit('add-link', u, n, k)" @remove="(id) => emit('remove-link', id)" />
+    </div>
+
     <div style="display: flex; gap: 8px; flex-wrap: wrap">
       <button class="btn pri" type="button" @click="emit('done')">Done editing</button>
       <button class="btn" :class="{ pri: armDelete }" type="button" @click="drop">{{ armDelete ? "Click again to remove" : "Remove this point" }}</button>
@@ -93,12 +98,16 @@ import {
   removeQuestion,
 } from "@/utils/meetingLogic";
 import type { MeetingItem, MeetingPriority, MeetingSection } from "@/types/meetings";
+import type { LinkKind } from "@/utils/links";
+import LinkList from "./LinkList.vue";
 
 const props = defineProps<{ item: MeetingItem }>();
 const emit = defineEmits<{
   (e: "update", item: MeetingItem): void;
   (e: "remove"): void;
   (e: "done"): void;
+  (e: "add-link", url: string, name: string, kind?: LinkKind): void;
+  (e: "remove-link", id: string): void;
 }>();
 
 const priorities = PRIORITIES;

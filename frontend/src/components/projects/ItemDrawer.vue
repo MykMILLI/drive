@@ -13,16 +13,17 @@
       <p v-if="folder" class="muted">
         Upload files to
         <router-link :to="folder">this project's Drive folder</router-link>
-        to get previews and share links. Add web links and videos here.
+        to get previews and share links. Add web links, documents and videos here, or link a Drive file by its path.
       </p>
       <div class="lk">
-        <input v-model="url" placeholder="Paste a link or video URL" @keyup.enter="addLink" />
+        <input v-model="url" placeholder="Paste a web link, video, or a Drive file like /Documents/plan.pdf" @keyup.enter="addLink" />
         <input v-model="label" placeholder="Label (optional)" @keyup.enter="addLink" />
         <button class="pb" type="button" @click="addLink">Add</button>
       </div>
       <p v-if="linkError" class="warn">{{ linkError }}</p>
       <div v-for="l in links" :key="l.id" class="lnk">
-        <a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.name }}</a>
+        <router-link v-if="drive(l.url)" :to="l.url">{{ icon(l) }} {{ l.name }}</router-link>
+        <a v-else :href="l.url" target="_blank" rel="noopener noreferrer">{{ icon(l) }} {{ l.name }}</a>
         <button class="x" type="button" aria-label="Remove link" @click="emit('remove-link', l.id)">✕</button>
       </div>
 
@@ -50,7 +51,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import type { ProjectComment, ProjectLink } from "@/types/projects";
-import { safeUrl } from "@/utils/projectLogic";
+import { KIND_ICON, isDriveLink, linkKind, parseLink, type LinkKind } from "@/utils/links";
+
+const drive = isDriveLink;
+const icon = (l: ProjectLink) => KIND_ICON[l.kind || linkKind(l.url)];
 
 defineProps<{
   title: string;
@@ -62,7 +66,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: "close"): void;
-  (e: "add-link", name: string, url: string): void;
+  (e: "add-link", name: string, url: string, kind?: LinkKind): void;
   (e: "remove-link", id: string): void;
   (e: "add-comment", text: string): void;
   (e: "remove-comment", id: string): void;
@@ -82,14 +86,13 @@ const when = (at: number) =>
   });
 
 function addLink() {
-  const clean = safeUrl(url.value);
-  if (!clean) {
-    linkError.value = "Enter a valid http(s) link.";
+  const p = parseLink(url.value, label.value);
+  if (!p) {
+    linkError.value = "Enter a web link (http or https) or a Drive path starting with /.";
     return;
   }
   linkError.value = "";
-  const name = label.value.trim() || new URL(clean).hostname;
-  emit("add-link", name, clean);
+  emit("add-link", p.name, p.url, p.kind);
   url.value = "";
   label.value = "";
 }

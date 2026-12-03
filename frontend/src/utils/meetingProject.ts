@@ -30,6 +30,7 @@ export function meetingFromProject(pr: Project, takenIds: string[], now = Date.n
     items: itemsFromProject(pr),
     followups: [],
     recipients: [],
+    links: [],
     status: "draft",
     createdAt: now,
     updatedAt: now,

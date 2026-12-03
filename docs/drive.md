@@ -106,6 +106,14 @@ Without a project you can also paste a list straight into **New meeting**; it us
 
 **Recap recipients are picked every time**, from an address book that remembers everyone you have sent a recap to (most used first). Meetings are JSON files in your Drive under `/Meetings`; the address book is `/Meetings/contacts.json`. Mavae can read them but never delete or overwrite the folder.
 
+### Links, documents and videos
+
+Projects and meetings can carry web links, documents and videos. Paste a web address, or a file in this Drive by its path (`/Documents/plan.pdf`; it opens in Drive). Drive guesses whether it is a web link, a document or a video from the address, and you can override it. Only http(s) addresses and Drive paths are kept.
+
+- In a meeting, each point has its own list in the editor, and the runner has a "Meeting materials" list. While you run a point, its links and the meeting's links show under MATERIALS.
+- A project's parent links carry over to the matching meeting point when a runner is built from the project.
+- The runner list is sorted by priority (High first) by default; "By section" gives the old PRIORITIES / WINS / ... layout.
+
 ## Custom share slugs
 
 - Allowed format: `^[a-z0-9][a-z0-9_-]{2,63}$`. Input is lowercased, and spaces become `-`.

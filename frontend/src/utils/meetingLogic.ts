@@ -8,6 +8,7 @@ import type {
   MeetingSection,
 } from "@/types/meetings";
 import type { Project, Quad } from "@/types/projects";
+import { mergeLinks, normalizeLinks, parseLink, type AttachedLink, type LinkKind } from "./links";
 
 export const PRIORITIES: MeetingPriority[] = ["H", "MH", "M", "ML", "L", "U"];
 export const PRIORITY_LABEL: Record<MeetingPriority, string> = {
@@ -88,6 +89,7 @@ export function blankItem(
     needsFollowup: false,
     done: false,
     order,
+    links: [],
   };
 }
 
@@ -147,6 +149,7 @@ export function normalizeMeeting(raw: any): Meeting | null {
       done: !!(r.done ?? r.covered),
       order: asNum(r.order, i + 1),
       fromParentId: typeof r.fromParentId === "string" ? r.fromParentId : undefined,
+      links: normalizeLinks(r.links),
     };
   });
   const followups: MeetingFollowUp[] = Array.isArray(raw.followups)
@@ -189,6 +192,7 @@ export function normalizeMeeting(raw: any): Meeting | null {
     items,
     followups,
     recipients: Array.isArray(raw.recipients) ? raw.recipients.filter((e: unknown) => typeof e === "string") : [],
+    links: normalizeLinks(raw.links),
     status: raw.status === "done" || raw.status === "running" ? raw.status : "draft",
     createdAt: asNum(raw.createdAt, Date.now()),
     updatedAt: asNum(raw.updatedAt, Date.now()),
@@ -239,6 +243,7 @@ export function itemsFromProject(pr: Project): MeetingItem[] {
       done: false,
       order: out.length + 1,
       fromParentId: p.id,
+      links: normalizeLinks(p.links),
     });
   }
   return out;
@@ -259,6 +264,7 @@ export function syncItemsWithProject(existing: MeetingItem[], pr: Project): Meet
       id: old.id,
       done: old.done,
       needsFollowup: old.needsFollowup,
+      links: mergeLinks(f.links, old.links),
       lines: f.lines.map((l) => ({ t: l.t, d: ticks.get(l.t) ?? false })),
       questions: f.questions.map((q) => {
         const prev = answers.get(q.id);
@@ -763,4 +769,68 @@ export function mavaeBrief(m: Meeting) {
       ...(f.calendar ? { calendar: true } : {}),
     })),
   };
+}
+
+// ---------------------------------------------------------------- links
+
+const linkId = () => `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** Adds a web link, document or video to a point. Returns the meeting unchanged if the link is unusable. */
+export function addItemLink(m: Meeting, itemId: string, raw: string, name = "", kind?: LinkKind): Meeting {
+  const p = parseLink(raw, name, kind);
+  if (!p) return m;
+  return {
+    ...m,
+    items: m.items.map((i) =>
+      i.id === itemId ? { ...i, links: mergeLinks(i.links, [{ ...p, id: linkId(), at: Date.now() }]) } : i
+    ),
+  };
+}
+
+export function removeItemLink(m: Meeting, itemId: string, id: string): Meeting {
+  return { ...m, items: m.items.map((i) => (i.id === itemId ? { ...i, links: i.links.filter((l) => l.id !== id) } : i)) };
+}
+
+/** Adds a link to the whole meeting. */
+export function addMeetingLink(m: Meeting, raw: string, name = "", kind?: LinkKind): Meeting {
+  const p = parseLink(raw, name, kind);
+  if (!p) return m;
+  return { ...m, links: mergeLinks(m.links, [{ ...p, id: linkId(), at: Date.now() }]) };
+}
+
+export function removeMeetingLink(m: Meeting, id: string): Meeting {
+  return { ...m, links: m.links.filter((l) => l.id !== id) };
+}
+
+export type { AttachedLink };
+
+// ---------------------------------------------------------------- runner order
+
+export interface RunnerGroup {
+  id: string;
+  label: string;
+  items: MeetingItem[];
+}
+
+const byRank = (a: MeetingItem, b: MeetingItem) =>
+  PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order;
+
+/**
+ * The runner's list. By priority (the default) it is one list from High down,
+ * with ties kept in the order they were written. By section it is the old
+ * PRIORITIES / WINS / ... layout, each section still sorted by priority.
+ */
+export function runnerGroups(m: Meeting, by: "priority" | "section"): RunnerGroup[] {
+  if (by === "section") {
+    return SECTIONS.map((s) => ({
+      id: s.id,
+      label: s.label,
+      items: m.items.filter((i) => i.section === s.id).sort(byRank),
+    })).filter((g) => g.items.length);
+  }
+  return PRIORITIES.map((p) => ({
+    id: p,
+    label: PRIORITY_LABEL[p].toUpperCase(),
+    items: m.items.filter((i) => i.priority === p).sort((a, b) => a.order - b.order),
+  })).filter((g) => g.items.length);
 }

@@ -36,12 +36,17 @@
           <!-- RUN -->
           <div v-if="tab === 'run'" class="run">
             <div class="list">
-              <template v-for="s in sections" :key="s.id">
-                <div v-if="inSection(s.id).length" class="sec"><span>{{ s.label }}</span><span>{{ inSection(s.id).filter((i) => i.done).length }}/{{ inSection(s.id).length }}</span></div>
-                <div v-for="it in inSection(s.id)" :key="it.id" class="row" :class="{ sel: cur && cur.id === it.id, dn: it.done }" role="button" tabindex="0" @click="select(it.id)" @keydown.enter="select(it.id)">
+              <div class="seg" role="group" aria-label="Sort the runner" style="margin-bottom: 8px">
+                <button :class="{ on: runBy === 'priority' }" type="button" @click="runBy = 'priority'">By priority</button>
+                <button :class="{ on: runBy === 'section' }" type="button" @click="runBy = 'section'">By section</button>
+              </div>
+              <template v-for="g in groups" :key="g.id">
+                <div class="sec"><span>{{ g.label }}</span><span>{{ g.items.filter((i) => i.done).length }}/{{ g.items.length }}</span></div>
+                <div v-for="it in g.items" :key="it.id" class="row" :class="{ sel: cur && cur.id === it.id, dn: it.done }" role="button" tabindex="0" @click="select(it.id)" @keydown.enter="select(it.id)">
                   <button class="ck" :class="{ on: it.done, lock: !it.done && !!why(it), shake: shaking === it.id }" type="button" :aria-pressed="it.done" :aria-label="it.done ? 'Mark not covered' : 'Mark covered'" @click.stop="tap(it.id)">{{ it.done ? "✓" : "" }}</button>
                   <span class="dot" :style="{ background: `var(--p${it.priority})` }" :title="PRIORITY_LABEL[it.priority]"></span>
                   <span class="t">{{ it.name }}</span>
+                  <span v-if="it.links.length" class="badge" :title="`${it.links.length} attached`">📎 {{ it.links.length }}</span>
                   <span v-if="openQs(it).length" class="badge">? {{ openQs(it).length }}</span>
                   <span v-if="it.needsFollowup" class="badge f">F/U</span>
                 </div>
@@ -57,6 +62,10 @@
                   <button class="btn" type="submit">Add</button>
                 </div>
               </form>
+              <div class="panel" style="margin-top: 10px; display: grid; gap: 8px">
+                <div class="small">Meeting materials: links, documents and videos for the whole meeting</div>
+                <link-list :links="m.links" empty="Nothing attached to the meeting yet." @add="(u, n, k) => apply(addMeetingLink(m!, u, n, k))" @remove="(id) => apply(removeMeetingLink(m!, id))" />
+              </div>
             </div>
 
             <div v-if="cur" class="det">
@@ -73,10 +82,15 @@
                 <button class="btn" type="button" @click="editing = !editing">{{ editing ? "Close editor" : "Edit" }}</button>
                 <button class="btn" :class="{ pri: !cur.done && !why(cur) }" type="button" :disabled="!cur.done && !!why(cur)" @click="tap(cur.id)">{{ cur.done ? "Reopen" : "Cross off" }}</button>
               </div>
-              <item-editor v-if="editing" :item="cur" @update="changeItem" @remove="dropItem(cur.id)" @done="editing = false" />
+              <item-editor v-if="editing" :item="cur" @update="changeItem" @remove="dropItem(cur.id)" @done="editing = false" @add-link="(u, n, k) => m && apply(addItemLink(m, cur!.id, u, n, k))" @remove-link="(id) => m && apply(removeItemLink(m, cur!.id, id))" />
               <template v-if="!editing">
               <div v-if="why(cur) && !cur.done" class="why" :class="{ shake: shaking === cur.id }">{{ why(cur) }}</div>
               <div v-if="cur.roadblock" class="q" style="border-left: 5px solid var(--warn)"><h3>ROADBLOCK</h3><div>{{ cur.roadblock }}</div></div>
+
+              <div v-if="cur.links.length || m.links.length" class="q">
+                <h3>MATERIALS</h3>
+                <link-list :links="[...cur.links, ...m.links]" hide-empty :editable="false" />
+              </div>
 
               <div v-if="cur.lines.length">
                 <h3 style="margin-bottom: 8px">WHAT I'LL SAY</h3>
@@ -266,6 +280,7 @@ import { computed, inject, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import HeaderBar from "@/components/header/HeaderBar.vue";
 import ItemEditor from "@/components/meetings/ItemEditor.vue";
+import LinkList from "@/components/meetings/LinkList.vue";
 import RecipientPicker from "@/components/meetings/RecipientPicker.vue";
 import { useMeetingsStore } from "@/stores/meetings";
 import { useProjectsStore } from "@/stores/projects";
@@ -275,8 +290,6 @@ import {
   MAVAE_ASKS,
   PRIORITIES,
   PRIORITY_LABEL,
-  PRIORITY_RANK,
-  SECTIONS,
   addFollowUp,
   blankItem,
   buildRecap,
@@ -300,11 +313,16 @@ import {
   toggleDone,
   toggleFollowUp,
   toggleLine,
+  addItemLink,
+  removeItemLink,
+  addMeetingLink,
+  removeMeetingLink,
+  runnerGroups,
 } from "@/utils/meetingLogic";
 import type { MavaeAsk } from "@/utils/meetingLogic";
 import { mergeFollowUpsIntoProject, projectFromMeeting } from "@/utils/meetingProject";
 import { THEMES, readPref, readTheme, writePref } from "@/utils/meetingPrefs";
-import type { Contact, Meeting, MeetingItem, MeetingPriority, MeetingSection, MeetingTheme } from "@/types/meetings";
+import type { Contact, Meeting, MeetingItem, MeetingPriority, MeetingTheme } from "@/types/meetings";
 import "@/css/meetings.css";
 
 // Where people talk to Mavae. The brief is passed in the address, so Drive never sees her answers.
@@ -338,7 +356,6 @@ const setTheme = (t: MeetingTheme) => {
   writePref("mr-theme", t);
 };
 const priorities = PRIORITIES;
-const sections = SECTIONS;
 const columns = DASH_COLUMNS;
 const asks = MAVAE_ASKS;
 
@@ -352,12 +369,8 @@ const apply = (next: Meeting) => {
 const prog = computed(() => (m.value ? progress(m.value) : { total: 0, done: 0, openQs: 0, followUps: 0 }));
 const pct = computed(() => (prog.value.total ? Math.round((prog.value.done / prog.value.total) * 100) : 0));
 
-const inSection = (id: MeetingSection): MeetingItem[] =>
-  m.value
-    ? m.value.items
-        .filter((i) => i.section === id)
-        .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order)
-    : [];
+const runBy = ref<"priority" | "section">("priority");
+const groups = computed(() => (m.value ? runnerGroups(m.value, runBy.value) : []));
 
 const openQs = openQuestions;
 const why = (it: MeetingItem) => (m.value ? coverBlock(m.value, it) : null);
@@ -366,7 +379,7 @@ const why = (it: MeetingItem) => (m.value ? coverBlock(m.value, it) : null);
 const selId = ref("");
 const cur = computed(() => {
   if (!m.value) return undefined;
-  return m.value.items.find((i) => i.id === selId.value) || sections.flatMap((s) => inSection(s.id))[0];
+  return m.value.items.find((i) => i.id === selId.value) || groups.value.flatMap((g) => g.items)[0];
 });
 const select = (id: string) => {
   selId.value = id;

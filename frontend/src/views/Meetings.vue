@@ -129,6 +129,7 @@ const create = async () => {
       items: pr ? itemsFromProject(pr) : base ? base.items : [],
       followups: base ? base.followups : [],
       recipients: [],
+      links: [],
       status: "draft",
       createdAt: now,
       updatedAt: now,

@@ -3,6 +3,11 @@ import type { Meeting } from "@/types/meetings";
 import type { Project } from "@/types/projects";
 import {
   addContact,
+  addItemLink,
+  addMeetingLink,
+  removeItemLink,
+  removeMeetingLink,
+  runnerGroups,
   addLine,
   mavaeBrief,
   addOption,
@@ -73,7 +78,7 @@ const project = (): Project => ({
 
 const meeting = (items = itemsFromProject(project())): Meeting => ({
   id: "m1", title: "IT priorities", date: "Thu Dec 3, 2026", time: "", minutes: 36, audience: "",
-  projectId: "net", items, followups: [], recipients: [], status: "draft", createdAt: 1, updatedAt: 1,
+  projectId: "net", items, followups: [], recipients: [], links: [], status: "draft", createdAt: 1, updatedAt: 1,
 });
 
 describe("itemsFromProject", () => {
@@ -321,7 +326,7 @@ describe("editing an item", () => {
 });
 
 function meetingWith(items: any[]): Meeting {
-  return { id: "m", title: "t", date: "", time: "", minutes: 0, audience: "", projectId: "", items, followups: [], recipients: [], status: "draft", createdAt: 1, updatedAt: 1 };
+  return { id: "m", title: "t", date: "", time: "", minutes: 0, audience: "", projectId: "", items, followups: [], recipients: [], links: [], status: "draft", createdAt: 1, updatedAt: 1 };
 }
 
 describe("where and when, and Mavae's summary", () => {
@@ -349,5 +354,92 @@ describe("where and when, and Mavae's summary", () => {
     expect(b.followups[0]).toMatchObject({ text: "Order cables", owner: "Dana", done: false });
     expect(b.points[0].name).toBe("Core");
     expect(JSON.stringify(b).length).toBeLessThan(8000);
+  });
+});
+
+describe("links on meetings", () => {
+  const mk = (): Meeting => {
+    const a = blankItem("Low one", "", "L", [], 1);
+    const b = blankItem("High one", "", "H", [], 2);
+    const c = blankItem("Another high", "", "H", [], 3);
+    c.section = "wins";
+    const d = blankItem("Medium", "", "M", [], 4);
+    return {
+      id: "m-x", title: "T", date: "", time: "", minutes: 0, audience: "", projectId: "",
+      items: [a, b, c, d], followups: [], recipients: [], links: [], status: "draft", createdAt: 1, updatedAt: 1,
+    };
+  };
+
+  it("attaches a link, a document and a video to a point, and removes one", () => {
+    let m = mk();
+    const id = m.items[1].id;
+    m = addItemLink(m, id, "https://example.com/spec");
+    m = addItemLink(m, id, "/Documents/plan.pdf");
+    m = addItemLink(m, id, "https://youtu.be/xyz");
+    expect(m.items[1].links.map((l) => l.kind)).toEqual(["web", "doc", "video"]);
+    expect(m.items[0].links).toEqual([]);
+    m = removeItemLink(m, id, m.items[1].links[0].id);
+    expect(m.items[1].links).toHaveLength(2);
+  });
+
+  it("ignores a bad link and a repeat", () => {
+    let m = mk();
+    const id = m.items[0].id;
+    expect(addItemLink(m, id, "javascript:alert(1)")).toBe(m);
+    m = addItemLink(m, id, "https://example.com/");
+    m = addItemLink(m, id, "https://example.com/");
+    expect(m.items[0].links).toHaveLength(1);
+  });
+
+  it("attaches materials to the whole meeting", () => {
+    let m = addMeetingLink(mk(), "https://example.com/agenda.pdf", "Agenda");
+    expect(m.links[0]).toMatchObject({ name: "Agenda", kind: "doc" });
+    m = removeMeetingLink(m, m.links[0].id);
+    expect(m.links).toEqual([]);
+  });
+
+  it("keeps links through save and load, and loads old meetings without them", () => {
+    const m = addItemLink(addMeetingLink(mk(), "https://example.com/a"), mk().items[0].id, "x.com");
+    const back = normalizeMeeting(JSON.parse(JSON.stringify(m)))!;
+    expect(back.links).toHaveLength(1);
+    const old = JSON.parse(JSON.stringify(mk()));
+    delete old.links;
+    old.items.forEach((i: any) => delete i.links);
+    const o = normalizeMeeting(old)!;
+    expect(o.links).toEqual([]);
+    expect(o.items.every((i) => Array.isArray(i.links))).toBe(true);
+  });
+});
+
+describe("runner order", () => {
+  const items = () => {
+    const mk = (n: string, p: any, s: any, o: number) => ({ ...blankItem(n, "", p, [], o), section: s });
+    return [mk("low", "L", "priorities", 1), mk("high-wins", "H", "wins", 2), mk("med", "M", "priorities", 3), mk("high", "H", "priorities", 4)];
+  };
+  const m = (): Meeting => ({
+    id: "m", title: "", date: "", time: "", minutes: 0, audience: "", projectId: "", items: items(),
+    followups: [], recipients: [], links: [], status: "draft", createdAt: 1, updatedAt: 1,
+  });
+
+  it("goes from High down across sections, ties in written order", () => {
+    const g = runnerGroups(m(), "priority");
+    expect(g.map((x) => x.label)).toEqual(["HIGH", "MEDIUM", "LOW"]);
+    expect(g.flatMap((x) => x.items.map((i) => i.name))).toEqual(["high-wins", "high", "med", "low"]);
+  });
+
+  it("can still group by section, each sorted by priority", () => {
+    const g = runnerGroups(m(), "section");
+    expect(g.map((x) => x.id)).toEqual(["priorities", "wins"]);
+    expect(g[0].items.map((i) => i.name)).toEqual(["high", "med", "low"]);
+  });
+});
+
+describe("a project's links reach the meeting", () => {
+  it("carries a parent's links onto its agenda item", () => {
+    const pr: Project = {
+      id: "p", name: "P", version: 1, links: [], cm: [],
+      parents: [{ id: "a", name: "A", quad: "q1", owner: "", target: "", mode: "auto", tasks: [], cm: [], links: [{ id: "1", name: "Spec", url: "https://a.com/spec.pdf", at: 1 }] }],
+    };
+    expect(itemsFromProject(pr)[0].links.map((l) => [l.name, l.kind])).toEqual([["Spec", "doc"]]);
   });
 });

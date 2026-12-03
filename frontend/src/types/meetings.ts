@@ -1,3 +1,5 @@
+import type { AttachedLink } from "@/utils/links";
+
 /** H high, MH medium-high, M medium, ML medium-low, L low, U none set. */
 export type MeetingPriority = "H" | "MH" | "M" | "ML" | "L" | "U";
 export type MeetingSection =
@@ -48,6 +50,8 @@ export interface MeetingItem {
   order: number;
   /** Project parent this item was generated from, if any. */
   fromParentId?: string;
+  /** Web links, documents and videos for this point. */
+  links: AttachedLink[];
 }
 
 export interface MeetingFollowUp {
@@ -92,6 +96,8 @@ export interface Meeting {
   followups: MeetingFollowUp[];
   /** Who gets the recap: picked each time, from the address book. */
   recipients: string[];
+  /** Web links, documents and videos for the whole meeting. */
+  links: AttachedLink[];
   status: MeetingStatus;
   createdAt: number;
   updatedAt: number;

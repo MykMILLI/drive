@@ -16,6 +16,7 @@
         "
       />
     </main>
+    <ask-mavae></ask-mavae>
     <prompts></prompts>
     <upload-files></upload-files>
   </div>
@@ -29,6 +30,7 @@ import { useUploadStore } from "@/stores/upload";
 import Sidebar from "@/components/Sidebar.vue";
 import Prompts from "@/components/prompts/Prompts.vue";
 import Shell from "@/components/Shell.vue";
+import AskMavae from "@/components/AskMavae.vue";
 import UploadFiles from "@/components/prompts/UploadFiles.vue";
 import { enableExec } from "@/utils/constants";
 import { computed, watch } from "vue";

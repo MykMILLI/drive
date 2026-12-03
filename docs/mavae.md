@@ -50,6 +50,10 @@ All routes are under `/api/mavae` and use `Authorization: Bearer mv1.…`, excep
 
 Errors come back as `{"error": "…"}` with a message that is safe to show the person.
 
+## Ask Mavae from any page
+
+Once you are signed in, an **Ask Mavae** button sits at the bottom right of every Drive page. It knows where you are: the file you have open, the files you have selected, the folder, the project or the meeting. It offers a few questions that fit (for a file: what is in it, summarize it, what should I do with it, find related files) and a box for your own. Choosing one opens Mavae in a new tab with the path and your question already written, and says she has access to your Drive so she looks at the file herself. The question is also copied, in case the tab does not carry it. Mavae's answers stay in Mavae, not in Drive.
+
 ## Meeting context and the family calendar
 
 - **Meeting summaries.** Each time a meeting is saved, Drive also writes `/Meetings/<id>.brief.txt`: a small JSON summary (title, date, status, points, decisions, follow-ups; no email addresses). Mavae reads these to answer questions about meetings from the Mavae app, MILLITOP TV or Home Hub. Meetings saved before this update get their summary the next time they are saved.

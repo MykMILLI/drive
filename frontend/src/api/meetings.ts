@@ -1,7 +1,7 @@
 import * as files from "./files";
 import { fetchURL, StatusError } from "./utils";
 import type { Contact, Meeting } from "@/types/meetings";
-import { normalizeMeeting } from "@/utils/meetingLogic";
+import { mavaeBrief, normalizeMeeting } from "@/utils/meetingLogic";
 
 // Meetings are plain JSON files in the person's own Drive, so they are theirs
 // to keep, back up and share, and Mavae can read them like any other file.
@@ -69,10 +69,24 @@ export async function get(id: string): Promise<Meeting | null> {
 export async function save(m: Meeting): Promise<void> {
   m.updatedAt = Date.now();
   await writeJSON(`${DIR}${m.id}.json`, m);
+  // A small plain summary for Mavae (no email addresses). Best effort: the
+  // meeting itself is already saved, so a failure here must not fail the save.
+  try {
+    await ensureDir();
+    const brief = new Blob([JSON.stringify(mavaeBrief(m))], { type: "text/plain" });
+    await files.post(`${DIR}${m.id}.brief.txt`, brief, true);
+  } catch {
+    /* Mavae just won't see this change until the next save */
+  }
 }
 
 export async function remove(id: string): Promise<void> {
   await files.remove(`${DIR}${id}.json`);
+  try {
+    await files.remove(`${DIR}${id}.brief.txt`);
+  } catch {
+    /* no summary to remove */
+  }
 }
 
 export async function loadContacts(): Promise<Contact[]> {

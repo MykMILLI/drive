@@ -97,6 +97,17 @@ const asStr = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
 const asNum = (v: unknown, d = 0): number => (typeof v === "number" && isFinite(v) ? v : d);
 
 /** Reads a saved meeting of any version and returns the current shape. */
+/** Optional where/when fields of a follow-up, kept only when they look right. */
+function placeFields(f: any): Pick<MeetingFollowUp, "place" | "date" | "time" | "calendar"> {
+  const out: Pick<MeetingFollowUp, "place" | "date" | "time" | "calendar"> = {};
+  const place = asStr(f?.place).trim().slice(0, 160);
+  if (place) out.place = place;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(asStr(f?.date))) out.date = f.date;
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(asStr(f?.time))) out.time = f.time;
+  if (f?.calendar === true) out.calendar = true;
+  return out;
+}
+
 export function normalizeMeeting(raw: any): Meeting | null {
   if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !Array.isArray(raw.items)) {
     return null;
@@ -148,6 +159,7 @@ export function normalizeMeeting(raw: any): Meeting | null {
         due: asStr(f?.due),
         done: !!f?.done,
         ts: asNum(f?.ts, n + 1),
+        ...placeFields(f),
       }))
     : [];
   // A v1 follow-up lived on the item: carry it over as a real follow-up.
@@ -341,7 +353,7 @@ export function setNeedsFollowup(m: Meeting, id: string, needs: boolean): Meetin
 export function addFollowUp(
   m: Meeting,
   itemId: string,
-  f: { text: string; owner: string; due: string }
+  f: { text: string; owner: string; due: string; place?: string; date?: string; time?: string; calendar?: boolean }
 ): Meeting {
   const it = m.items.find((i) => i.id === itemId);
   const next: MeetingFollowUp = {
@@ -353,6 +365,7 @@ export function addFollowUp(
     due: f.due.trim(),
     done: false,
     ts: Math.max(0, ...m.followups.map((x) => x.ts)) + 1,
+    ...placeFields(f),
   };
   const withItem = it ? swap(m, { ...it, needsFollowup: true }) : m;
   return { ...withItem, followups: [...withItem.followups, next] };
@@ -706,4 +719,48 @@ export function removeOption(it: MeetingItem, qid: string, idx: number): Meeting
     const options = q.options.filter((_, i) => i !== idx);
     return { ...q, options, answer: gone && q.answer === gone.t ? null : q.answer };
   });
+}
+
+// ---------------------------------------------------------------- Mavae's view
+
+/**
+ * A small, plain summary saved beside each meeting (`<id>.brief.txt`) so
+ * Mavae can answer questions about it wherever she is. It holds the meeting's
+ * points, decisions and follow-ups, never email addresses or recipients.
+ */
+export function mavaeBrief(m: Meeting) {
+  const clip = (s: string, n: number) => String(s || "").slice(0, n);
+  return {
+    v: 1,
+    id: m.id,
+    title: clip(m.title, 120),
+    date: clip(m.date, 60),
+    status: m.status,
+    updated: m.updatedAt,
+    points: m.items.slice(0, 60).map((i) => ({
+      name: clip(i.name, 120),
+      office: clip(i.office, 60),
+      priority: i.priority,
+      due: clip(i.due, 40),
+      status: clip(i.status, 60),
+      done: i.done,
+      roadblock: clip(i.roadblock, 200),
+      openQuestions: i.questions.filter((q) => !q.answer).map((q) => clip(q.text, 200)).slice(0, 6),
+    })),
+    decisions: m.items
+      .flatMap((i) => i.questions.filter((q) => q.answer).map((q) => ({ point: clip(i.name, 120), question: clip(q.text, 160), answer: clip(q.answer || "", 80) })))
+      .slice(0, 40),
+    followups: m.followups.slice(0, 80).map((f) => ({
+      id: f.id,
+      text: clip(f.text, 200),
+      owner: clip(f.owner, 60),
+      due: clip(f.due, 40),
+      done: f.done,
+      from: clip(f.from, 120),
+      ...(f.place ? { place: clip(f.place, 160) } : {}),
+      ...(f.date ? { date: f.date } : {}),
+      ...(f.time ? { time: f.time } : {}),
+      ...(f.calendar ? { calendar: true } : {}),
+    })),
+  };
 }

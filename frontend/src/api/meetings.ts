@@ -10,13 +10,18 @@ const CONTACTS = `${DIR}contacts.json`;
 const isMissing = (e: unknown) =>
   e instanceof StatusError && (e.status === 404 || e.status === 409);
 
+let dirReady = false;
+
 async function ensureDir() {
+  if (dirReady) return;
   try {
     await files.post(DIR);
   } catch (e) {
-    // Already there (409) is fine.
-    if (!isMissing(e)) throw e;
+    // Already there is fine. (The upload helper reports it as Error("409").)
+    const already = e instanceof Error && /409|exist/i.test(e.message);
+    if (!already && !isMissing(e)) throw e;
   }
+  dirReady = true;
 }
 
 async function readJSON<T>(path: string): Promise<T | null> {
@@ -31,7 +36,10 @@ async function readJSON<T>(path: string): Promise<T | null> {
 
 async function writeJSON(path: string, value: unknown) {
   await ensureDir();
-  await files.post(path, JSON.stringify(value, null, 2), true);
+  const blob = new Blob([JSON.stringify(value, null, 2)], {
+    type: "application/json",
+  });
+  await files.post(path, blob, true);
 }
 
 export async function list(): Promise<Meeting[]> {

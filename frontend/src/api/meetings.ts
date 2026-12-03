@@ -1,6 +1,7 @@
 import * as files from "./files";
 import { fetchURL, StatusError } from "./utils";
 import type { Contact, Meeting } from "@/types/meetings";
+import { normalizeMeeting } from "@/utils/meetingLogic";
 
 // Meetings are plain JSON files in the person's own Drive, so they are theirs
 // to keep, back up and share, and Mavae can read them like any other file.
@@ -54,14 +55,15 @@ export async function list(): Promise<Meeting[]> {
     if (isMissing(e)) return [];
     throw e;
   }
-  const all = await Promise.all(names.map((n) => readJSON<Meeting>(`${DIR}${n}`)));
+  const all = await Promise.all(names.map((n) => readJSON<unknown>(`${DIR}${n}`)));
   return all
-    .filter((m): m is Meeting => !!m && typeof m.id === "string" && Array.isArray(m.items))
-    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.updatedAt - a.updatedAt);
+    .map((raw) => normalizeMeeting(raw))
+    .filter((m): m is Meeting => !!m)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function get(id: string): Promise<Meeting | null> {
-  return readJSON<Meeting>(`${DIR}${id}.json`);
+  return normalizeMeeting(await readJSON<unknown>(`${DIR}${id}.json`));
 }
 
 export async function save(m: Meeting): Promise<void> {

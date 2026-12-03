@@ -76,17 +76,35 @@ It asks for the password without echoing it, and tells you whether Supabase acce
 
 ## Meetings
 
-**Meetings** (sidebar) are simple: a name, a date, a project. Creating one generates the runner:
+**Meetings** (sidebar) is the Meeting Runner inside Drive, with the MILLITOP, CDM and Light themes. Create a meeting, pick a project, and the runner builds itself:
 
-- every in-scope project parent becomes an item (urgent and important = *Must cover*, important = *Should cover*, the rest = *FYI*; parked items are left out) with short bullet points, not paragraphs;
-- every open roadblock becomes a question with radio options. Pick one and press **Save**;
-- tap an item to cross it off. It stays locked while a question is unanswered or a needed follow-up has no owner;
-- **Quick sheet** is a one-page list by office and priority with a "must-cover only" switch; **Dashboard** is an office × priority grid you tap to expand; **Follow-ups & recap** collects owners and due dates and builds the recap;
-- opening a meeting (or **Refresh from project**) brings it up to date with its project and keeps your answers, ticks and follow-ups.
+- every in-scope project parent becomes an item, with a priority (High, Med-High, Medium, Med-Low, Low, None set), an office, a due date, a status and a roadblock;
+- the tasks become short "What I'll say" lines you tick off one by one;
+- every open roadblock becomes a question with radio options. Pick one and press **Save answer**. Some answers need a follow-up;
+- tap an item to cross it off. It stays locked while a question is unanswered or a needed follow-up has no what and who;
+- **Quick sheet** is a one-page list by office or by priority, with a "must-cover only" switch;
+- **Dashboard** shows offices by priority. Tap a card to expand it; there is a progress ring, the open questions and follow-ups, and a bigger-text switch for the room;
+- **Follow-ups** collects owners and due dates and builds the recap;
+- the **Mavae** panel (collapsible) opens Mavae with the meeting already explained: prep, likely questions, check the numbers, draft the recap. Email addresses are never included;
+- opening a meeting (or **Refresh from project**) brings it up to date with its project and keeps your ticks, answers and follow-ups.
 
-Without a project, paste a list: `Office > Topic` per line, end with `!` for must-cover or `~` for FYI, and start a line with `-` for a bullet point.
+**Edit any point.** Press **Edit** on a point to change its name, office, priority, due date, status, section and roadblock, add or remove the lines you will say, and add questions with their own answers. Tick **Needs a follow-up** on an answer and picking it flags the point. This is the full mockup model, so a meeting you build by hand can match one you imported.
 
-**Recap recipients are picked every time**, from an address book that remembers everyone you have sent a recap to (most used first). Meetings are JSON files in your Drive under `/Meetings`, the address book is `/Meetings/contacts.json`, and Mavae can read them but never delete or overwrite the folder.
+**Projects and Meetings work together.**
+
+- On a project, **Create meeting** builds a runner from its in-scope parents.
+- In a meeting's **Follow-ups** tab, **Make a project from these** turns the open follow-ups (and points flagged "needs follow-up") into a project: one parent per point, one task per follow-up with its owner and due date.
+- **Add to an existing project** puts them under the matching parent (or makes one). Doing it twice never adds the same task again.
+
+**Organize notes** (Meetings, or from Projects) takes pasted or uploaded notes (.txt, .md, .csv, .json) and makes a meeting runner or a project:
+
+- **Organize with Mavae** opens her with the notes and a strict JSON format, and copies the request. Paste her reply back and press **Use her answer**. She decides meeting or project unless you choose.
+- **Organize here** does it with simple rules and no Mavae: headings or top-level bullets become points; `?` lines become questions; `TODO:`, `Action:` and `Follow up:` lines become follow-ups (with `@Name` or "Name to…" as the owner and "by Dec 10" as the due date); `Blocker:` lines become roadblocks; "urgent", "ASAP" or a trailing `!` mean High, and a trailing `~` means Low.
+- Check the preview, rename it, switch Meeting/Project if you like, then create. Nothing is saved until you do.
+
+Without a project you can also paste a list straight into **New meeting**; it uses the same rules. **Import** takes a saved meeting file (JSON).
+
+**Recap recipients are picked every time**, from an address book that remembers everyone you have sent a recap to (most used first). Meetings are JSON files in your Drive under `/Meetings`; the address book is `/Meetings/contacts.json`. Mavae can read them but never delete or overwrite the folder.
 
 ## Custom share slugs
 

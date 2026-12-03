@@ -34,17 +34,21 @@
           </div>
         </div>
         <div v-else class="mavae-status">
-          <strong>Not linked yet</strong>
-          <ol>
-            <li>Open Mavae in Home Hub, or ask her on MILLITOP TV.</li>
-            <li>Say <em>“link my Drive”</em>. She gives you a link.</li>
-            <li>
-              Open it while signed in here and press
-              <strong>Link Mavae to my Drive</strong>.
-            </li>
-          </ol>
+          <strong>Connecting you to Mavae…</strong>
+          <p>
+            You signed in with your MILLITOP account, so there is nothing to
+            approve. Open Mavae once and she links herself to your Drive. This
+            page updates on its own when she is ready.
+          </p>
+          <p v-if="waiting" role="status" class="mavae-hint">Waiting for Mavae…</p>
           <div class="mavae-actions">
-            <a class="button" :href="mavaeUrl" target="_blank" rel="noopener">
+            <a
+              class="button"
+              :href="mavaeUrl"
+              target="_blank"
+              rel="noopener"
+              @click="startWatching"
+            >
               Open Mavae
             </a>
             <button
@@ -53,9 +57,13 @@
               :disabled="busy"
               @click="refresh"
             >
-              I linked her, check again
+              Check again
             </button>
           </div>
+          <small>
+            Signed in with a local Drive account instead? Open Mavae and say
+            <em>“link my Drive”</em>; she gives you a link to approve.
+          </small>
         </div>
       </div>
     </div>
@@ -81,7 +89,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { listDevices, revokeDevice, type SyncDevice } from "@/api/desktopSync";
 
 // Where people talk to Mavae. Drive itself never sees what they say to her.
@@ -143,7 +151,33 @@ async function revoke() {
   }
 }
 
+// After she is opened, check every few seconds for a couple of minutes so the
+// page flips to "Linked" without a reload.
+const waiting = ref(false);
+let timer: ReturnType<typeof setInterval> | undefined;
+
+function stopWatching() {
+  if (timer) clearInterval(timer);
+  timer = undefined;
+  waiting.value = false;
+}
+
+function startWatching() {
+  stopWatching();
+  waiting.value = true;
+  const until = Date.now() + 2 * 60 * 1000;
+  timer = setInterval(async () => {
+    try {
+      devices.value = await listDevices();
+    } catch {
+      /* try again on the next tick */
+    }
+    if (link.value || Date.now() > until) stopWatching();
+  }, 4000);
+}
+
 onMounted(refresh);
+onBeforeUnmount(stopWatching);
 </script>
 
 <style scoped>

@@ -28,6 +28,13 @@ export const useMeetingsStore = defineStore("meetings", {
       this.items.unshift(m);
       return this.persist(m.id);
     },
+    /** Swaps in an updated meeting (the logic functions return new objects) and saves it. */
+    replace(next: Meeting) {
+      const i = this.items.findIndex((m) => m.id === next.id);
+      if (i >= 0) this.items[i] = next;
+      else this.items.unshift(next);
+      return this.persist(next.id);
+    },
     persist(id: string): Promise<void> {
       const run = chain.then(async () => {
         const m = this.items.find((x) => x.id === id);

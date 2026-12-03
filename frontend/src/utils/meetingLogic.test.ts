@@ -1,23 +1,39 @@
 import { describe, expect, it } from "vitest";
-import type { Meeting, MeetingItem } from "@/types/meetings";
+import type { Meeting } from "@/types/meetings";
 import type { Project } from "@/types/projects";
 import {
   addContact,
+  addLine,
+  addOption,
+  addQuestion,
   blankItem,
+  editLine,
+  editOption,
+  editQuestion,
+  removeItem,
+  removeLine,
+  removeOption,
+  removeQuestion,
+  replaceItem,
+  addFollowUp,
   buildRecap,
+  clearAnswer,
   coverBlock,
-  groupByOffice,
+  dashboardRows,
   itemsFromProject,
   itemsFromText,
   mailtoLink,
+  meetingBrief,
+  normalizeMeeting,
   parseEmails,
-  priorityFromQuad,
   progress,
   rememberContacts,
   saveAnswer,
+  sheetGroups,
   suggestContacts,
   syncItemsWithProject,
-  toggleCovered,
+  toggleDone,
+  toggleLine,
 } from "./meetingLogic";
 
 const project = (): Project => ({
@@ -32,7 +48,7 @@ const project = (): Project => ({
       name: "Core switches",
       quad: "q1",
       owner: "Main office",
-      target: "2026-12-20",
+      target: "Dec 20",
       mode: "auto",
       links: [],
       cm: [],
@@ -54,85 +70,142 @@ const project = (): Project => ({
   ],
 });
 
+const meeting = (items = itemsFromProject(project())): Meeting => ({
+  id: "m1", title: "IT priorities", date: "Thu Dec 3, 2026", time: "", minutes: 36, audience: "",
+  projectId: "net", items, followups: [], recipients: [], status: "draft", createdAt: 1, updatedAt: 1,
+});
+
 describe("itemsFromProject", () => {
-  it("makes one item per in-scope parent and skips q4", () => {
+  it("makes one item per in-scope parent, skips q4, and maps quadrants to priority", () => {
     const items = itemsFromProject(project());
-    expect(items.map((i) => i.topic)).toEqual(["Core switches", "Wi-Fi survey"]);
-    expect(priorityFromQuad("q4")).toBeNull();
-    expect(items[0].priority).toBe("must");
-    expect(items[0].office).toBe("Main office");
-    expect(items[1].office).toBe("General");
+    expect(items.map((i) => [i.name, i.priority, i.office])).toEqual([
+      ["Core switches", "H", "Main office"],
+      ["Wi-Fi survey", "MH", ""],
+    ]);
   });
-  it("turns open roadblocks into questions and lists open tasks as short points", () => {
+  it("makes open roadblocks into questions with follow-up options, and tasks into short lines", () => {
     const [core] = itemsFromProject(project());
     expect(core.questions).toHaveLength(1);
-    expect(core.questions[0].text).toContain("Vendor has no window");
-    expect(core.points).toContain("1 of 2 tasks done");
-    expect(core.points).toContain("Schedule cutover");
-    expect(core.points.some((p) => p.includes("Order switches"))).toBe(false);
+    expect(core.questions[0].options.some((o) => o.fu)).toBe(true);
+    expect(core.roadblock).toBe("Vendor has no window");
+    expect(core.lines.map((l) => l.t)).toEqual(["1 of 2 tasks done.", "Schedule cutover."]);
   });
 });
 
 describe("crossing off", () => {
-  it("is locked until the question is answered and saved", () => {
-    let [core] = itemsFromProject(project());
-    expect(coverBlock(core)).toBe("Answer the question first");
-    expect(toggleCovered(core).covered).toBe(false);
-    const q = core.questions[0];
-    core = saveAnswer(core, q.id, "Not an option");
-    expect(coverBlock(core)).not.toBeNull();
-    core = saveAnswer(core, q.id, "Resolved");
-    expect(coverBlock(core)).toBeNull();
-    core = toggleCovered(core);
-    expect(core.covered).toBe(true);
-    expect(toggleCovered(core).covered).toBe(false);
+  it("is locked until the question is answered", () => {
+    let m = meeting();
+    const id = m.items[0].id;
+    expect(coverBlock(m, m.items[0])).toBe("Answer the question first");
+    expect(toggleDone(m, id).why).toBe("Answer the question first");
+    expect(toggleDone(m, id).meeting.items[0].done).toBe(false);
+    m = saveAnswer(m, id, "b-t2-0", "Resolved");
+    expect(m.status).toBe("running");
+    expect(coverBlock(m, m.items[0])).toBeNull();
+    m = toggleDone(m, id).meeting;
+    expect(m.items[0].done).toBe(true);
+    expect(m.items[0].lines.every((l) => l.d)).toBe(true);
+    expect(toggleDone(m, id).meeting.items[0].done).toBe(false);
   });
-  it("is locked while a needed follow-up has no owner or text", () => {
-    let it: MeetingItem = blankItem("Budget", "Finance", "must");
-    it = { ...it, followUp: { needed: true, owner: "", text: "Send quote", due: "" } };
-    expect(coverBlock(it)).toBe("Add who owns the follow-up first");
-    it = { ...it, followUp: { ...it.followUp, owner: "Lee" } };
-    expect(toggleCovered(it).covered).toBe(true);
+  it("an answer that needs a follow-up locks the item until the follow-up has a what and a who", () => {
+    let m = meeting();
+    const id = m.items[0].id;
+    m = saveAnswer(m, id, "b-t2-0", "Need a decision");
+    expect(m.items[0].needsFollowup).toBe(true);
+    expect(coverBlock(m, m.items[0])).toMatch(/follow-up/);
+    m = addFollowUp(m, id, { text: "Get a vendor window", owner: "", due: "Dec 8" });
+    expect(coverBlock(m, m.items[0])).toMatch(/follow-up/);
+    m = { ...m, followups: [] };
+    m = addFollowUp(m, id, { text: "Get a vendor window", owner: "Sam", due: "Dec 8" });
+    expect(coverBlock(m, m.items[0])).toBeNull();
+    expect(m.followups[0].from).toBe("Core switches");
+  });
+  it("reopening an answer locks the item again", () => {
+    let m = meeting();
+    const id = m.items[0].id;
+    m = toggleDone(saveAnswer(m, id, "b-t2-0", "Resolved"), id).meeting;
+    expect(m.items[0].done).toBe(true);
+    m = clearAnswer(m, id, "b-t2-0");
+    expect(m.items[0].done).toBe(false);
+    expect(coverBlock(m, m.items[0])).toBe("Answer the question first");
+  });
+  it("ignores an answer that is not one of the options", () => {
+    const m = meeting();
+    expect(saveAnswer(m, m.items[0].id, "b-t2-0", "Nope").items[0].questions[0].answer).toBeNull();
+  });
+  it("ticking every line leaves the item un-ticked if one is unticked later", () => {
+    let m = meeting([itemsFromText("Budget\n- one\n- two")[0]]);
+    m = toggleDone(m, m.items[0].id).meeting;
+    expect(m.items[0].done).toBe(true);
+    m = toggleLine(m, m.items[0].id, 1);
+    expect(m.items[0].done).toBe(false);
+    expect(m.items[0].lines.map((l) => l.d)).toEqual([true, false]);
   });
 });
 
 describe("syncItemsWithProject", () => {
-  it("keeps answers, covered state and hand-added items when the project changes", () => {
+  it("keeps answers, ticks and hand-added items when the project changes", () => {
     const pr = project();
-    let items = itemsFromProject(pr);
-    items[0] = saveAnswer(items[0], items[0].questions[0].id, "Escalate");
-    items[0] = toggleCovered(items[0]);
-    items.push(blankItem("Parking", "Main office"));
+    let m = meeting();
+    m = saveAnswer(m, m.items[0].id, "b-t2-0", "Escalate");
+    m = toggleLine(m, m.items[0].id, 1);
+    m = { ...m, items: [...m.items, ...itemsFromText("Parking")] };
     pr.parents[1].name = "Wi-Fi survey (renamed)";
-    const next = syncItemsWithProject(items, pr);
-    expect(next[0].covered).toBe(true);
+    const next = syncItemsWithProject(m.items, pr);
     expect(next[0].questions[0].answer).toBe("Escalate");
-    expect(next[1].topic).toBe("Wi-Fi survey (renamed)");
-    expect(next[next.length - 1].topic).toBe("Parking");
+    expect(next[0].lines[1].d).toBe(true);
+    expect(next[1].name).toBe("Wi-Fi survey (renamed)");
+    expect(next[next.length - 1].name).toBe("Parking");
     expect(next).toHaveLength(3);
   });
   it("drops an uncovered item whose parent was removed", () => {
     const pr = project();
     const items = itemsFromProject(pr);
     pr.parents = pr.parents.filter((p) => p.id !== "wifi");
-    expect(syncItemsWithProject(items, pr).map((i) => i.topic)).toEqual(["Core switches"]);
+    expect(syncItemsWithProject(items, pr).map((i) => i.name)).toEqual(["Core switches"]);
   });
 });
 
-describe("groupByOffice", () => {
-  it("groups by office then priority, General last, and can show must-cover only", () => {
-    const items = [
-      blankItem("A", "Zeta", "must"),
-      blankItem("B", "Alpha", "fyi"),
-      blankItem("C", "General", "must"),
-      blankItem("D", "Alpha", "must"),
-    ];
-    const groups = groupByOffice(items);
-    expect(groups.map((g) => g.office)).toEqual(["Alpha", "Zeta", "General"]);
-    expect(groups[0].byPriority.must).toHaveLength(1);
-    expect(groups[0].byPriority.fyi).toHaveLength(1);
-    expect(groupByOffice(items, true).map((g) => g.office)).toEqual(["Alpha", "Zeta", "General"]);
-    expect(groupByOffice(items, true)[0].count).toBe(1);
+describe("views", () => {
+  const m = (): Meeting => {
+    const items = itemsFromText("Akron > Renovation!\nLocust > Server move\nLocust > Datto ~\nBrooklyn > Sensors");
+    items[1].priority = "MH";
+    items[3].priority = "U";
+    return meeting(items);
+  };
+  it("groups the sheet by office or priority, most urgent first, and can show only the must-cover", () => {
+    expect(sheetGroups(m(), "office", false).map((g) => g.label)).toEqual(["Akron", "Locust", "Brooklyn"]);
+    expect(sheetGroups(m(), "priority", false).map((g) => g.label)).toEqual(["High", "Med-High", "Low", "None set"]);
+    expect(sheetGroups(m(), "office", true).map((g) => g.label)).toEqual(["Akron", "Locust"]);
+  });
+  it("builds the dashboard as offices by priority column", () => {
+    const rows = dashboardRows(m());
+    expect(rows.map((r) => r.office)).toEqual(["Akron", "Locust", "Brooklyn"]);
+    expect(rows[1].cells.MH).toHaveLength(1);
+    expect(rows[1].cells.X).toHaveLength(1);
+  });
+  it("counts progress", () => {
+    expect(progress(meeting())).toEqual({ total: 2, done: 0, openQs: 1, followUps: 0 });
+  });
+});
+
+describe("normalizeMeeting", () => {
+  it("upgrades a version-1 meeting", () => {
+    const old = {
+      id: "m-old", title: "Old", date: "2026-12-03", time: "09:00", projectId: "", recipients: ["a@x.com"], status: "running",
+      items: [{ id: "i1", topic: "Budget", office: "General", priority: "must", points: ["one", "two"], covered: true,
+        questions: [{ id: "q1", text: "Ok?", options: ["Yes", "No"], answer: "Yes", saved: true }],
+        followUp: { needed: true, owner: "Sam", text: "Send quote", due: "" } }],
+    };
+    const n = normalizeMeeting(old)!;
+    expect(n.items[0]).toMatchObject({ name: "Budget", priority: "H", office: "", done: true, needsFollowup: true });
+    expect(n.items[0].lines.map((l) => l.t)).toEqual(["one", "two"]);
+    expect(n.items[0].questions[0].options[0]).toEqual({ t: "Yes", fu: false });
+    expect(n.followups[0]).toMatchObject({ itemId: "i1", owner: "Sam", text: "Send quote" });
+  });
+  it("refuses something that is not a meeting", () => {
+    expect(normalizeMeeting(null)).toBeNull();
+    expect(normalizeMeeting({ id: 1 })).toBeNull();
   });
 });
 
@@ -157,45 +230,95 @@ describe("address book", () => {
   });
 });
 
-describe("recap", () => {
-  const meeting = (): Meeting => {
-    const items = itemsFromProject(project());
-    items[0] = saveAnswer(items[0], items[0].questions[0].id, "Need a decision");
-    items[0] = toggleCovered(items[0]);
-    items[0] = { ...items[0], followUp: { needed: true, owner: "Sam", text: "Get a vendor window", due: "2026-12-08" } };
-    return {
-      id: "m1", title: "IT priorities", date: "2026-12-03", time: "09:00", location: "", projectId: "net",
-      attendees: [], items, recipients: ["sam@x.com"], status: "done", createdAt: 1, updatedAt: 1,
-    };
+describe("recap and Mavae", () => {
+  const done = (): Meeting => {
+    let m = meeting();
+    const id = m.items[0].id;
+    m = saveAnswer(m, id, "b-t2-0", "Need a decision");
+    m = addFollowUp(m, id, { text: "Get a vendor window", owner: "Sam", due: "Dec 8" });
+    return toggleDone(m, id).meeting;
   };
   it("lists what was covered, decided, owed and left", () => {
-    const { subject, body } = buildRecap(meeting());
-    expect(subject).toBe("Recap: IT priorities (2026-12-03)");
+    const { subject, body } = buildRecap(done());
+    expect(subject).toBe("Recap: IT priorities (Thu Dec 3, 2026)");
     expect(body).toContain("COVERED\n• Core switches (Main office)");
     expect(body).toContain("→ Need a decision");
-    expect(body).toContain("Get a vendor window — Sam (by 2026-12-08)");
+    expect(body).toContain("Get a vendor window — Sam (by Dec 8)");
     expect(body).toContain("NOT COVERED\n• Wi-Fi survey");
   });
   it("keeps the mailto link short and addressed", () => {
-    const long = "line of text\n".repeat(400);
-    const link = mailtoLink(["a@x.com", "b@y.org"], "S", long);
+    const link = mailtoLink(["a@x.com", "b@y.org"], "S", "line of text\n".repeat(400));
     expect(link.startsWith("mailto:a%40x.com,b%40y.org?subject=S")).toBe(true);
     expect(link.length).toBeLessThanOrEqual(1900);
   });
-  it("counts progress", () => {
-    const p = progress(meeting());
-    expect(p).toEqual({ total: 2, covered: 1, mustLeft: 0, followUps: 1 });
+  it("gives Mavae a brief without email addresses", () => {
+    const m = { ...done(), recipients: ["secret@x.com"] };
+    const brief = meetingBrief(m);
+    expect(brief).toContain("Core switches");
+    expect(brief).toContain("[covered]");
+    expect(brief).not.toContain("secret@x.com");
   });
 });
 
 describe("itemsFromText", () => {
-  it("reads topics, offices, priority marks and bullet points", () => {
+  it("reads topics, offices, priority marks and bullet lines", () => {
     const items = itemsFromText("Main office > Core switches!\n- cutover date\n- vendor window\nWi-Fi survey ~\n\nBudget");
-    expect(items.map((i) => [i.topic, i.office, i.priority])).toEqual([
-      ["Core switches", "Main office", "must"],
-      ["Wi-Fi survey", "General", "fyi"],
-      ["Budget", "General", "should"],
+    expect(items.map((i) => [i.name, i.office, i.priority])).toEqual([
+      ["Core switches", "Main office", "H"],
+      ["Wi-Fi survey", "", "L"],
+      ["Budget", "", "M"],
     ]);
-    expect(items[0].points).toEqual(["cutover date", "vendor window"]);
+    expect(items[0].lines.map((l) => l.t)).toEqual(["cutover date", "vendor window"]);
   });
 });
+
+describe("editing an item", () => {
+  const base = () => {
+    const it = blankItem("Core switches", "Main", "H", ["one", "two"], 1);
+    it.id = "i1";
+    return it;
+  };
+  it("edits lines", () => {
+    let it = addLine(base(), "  three ");
+    expect(it.lines.map((l) => l.t)).toEqual(["one", "two", "three"]);
+    expect(addLine(it, "   ")).toBe(it);
+    it = editLine(it, 0, "uno");
+    it = removeLine(it, 1);
+    expect(it.lines.map((l) => l.t)).toEqual(["uno", "three"]);
+  });
+  it("builds questions with their options and follow-up flags", () => {
+    let it = addQuestion(base(), "Which vendor?", [{ t: "Ubiquiti", fu: false }, { t: "Cisco", fu: true }]);
+    const qid = it.questions[0].id;
+    it = addOption(it, qid, "Other", true);
+    it = addOption(it, qid, "other", false);
+    expect(it.questions[0].options.map((o) => o.t)).toEqual(["Ubiquiti", "Cisco", "Other"]);
+    it = editOption(it, qid, 0, { fu: true });
+    expect(it.questions[0].options[0].fu).toBe(true);
+    expect(addQuestion(it, " ")).toBe(it);
+    expect(addQuestion(base(), "Ready?").questions[0].options.length).toBeGreaterThan(1);
+  });
+  it("keeps a saved answer when its option is renamed, drops it when removed", () => {
+    let it = addQuestion(base(), "Which?", [{ t: "A", fu: false }, { t: "B", fu: false }]);
+    const qid = it.questions[0].id;
+    it = { ...it, questions: [{ ...it.questions[0], answer: "A" }] };
+    expect(editOption(it, qid, 0, { t: "A2" }).questions[0].answer).toBe("A2");
+    expect(editOption(it, qid, 1, { t: "B2" }).questions[0].answer).toBe("A");
+    expect(removeOption(it, qid, 0).questions[0].answer).toBeNull();
+    expect(removeQuestion(it, qid).questions).toHaveLength(0);
+    expect(editQuestion(it, qid, "Which one?").questions[0].text).toBe("Which one?");
+  });
+  it("removes an item with its follow-ups and renumbers", () => {
+    const a = base();
+    const b = { ...blankItem("Wi-Fi", "", "M", [], 2), id: "i2" };
+    let m: Meeting = { ...meetingWith([a, b]) };
+    m = addFollowUp(m, "i1", { text: "x", owner: "o", due: "" });
+    const r = removeItem(m, "i1");
+    expect(r.items.map((i) => [i.id, i.order])).toEqual([["i2", 1]]);
+    expect(r.followups).toHaveLength(0);
+    expect(replaceItem(m, { ...a, name: "Core" }).items[0].name).toBe("Core");
+  });
+});
+
+function meetingWith(items: any[]): Meeting {
+  return { id: "m", title: "t", date: "", time: "", minutes: 0, audience: "", projectId: "", items, followups: [], recipients: [], status: "draft", createdAt: 1, updatedAt: 1 };
+}

@@ -1,189 +1,254 @@
 <template>
-  <div class="proj-root">
+  <div class="mt-root" :data-t="theme">
     <header-bar showMenu />
 
-    <div v-if="loading" class="empty-state">
-      <div class="spinner"><div class="bounce1"></div><div class="bounce2"></div><div class="bounce3"></div></div>
+    <div v-if="loading" class="empty"><div class="spinner"><div class="bounce1"></div><div class="bounce2"></div><div class="bounce3"></div></div></div>
+
+    <div v-else-if="!m" class="empty">
+      <h2>Meeting not found</h2>
+      <router-link class="btn" to="/meetings">Back to meetings</router-link>
     </div>
 
-    <div v-else-if="!meeting" class="empty-state">
-      <h3>Meeting not found</h3>
-      <router-link to="/meetings">Back to meetings</router-link>
-    </div>
-
-    <template v-else>
-      <div class="page-head">
+    <div v-else class="wrap">
+      <!-- top bar -->
+      <div class="top">
+        <router-link to="/meetings" class="btn" aria-label="All meetings">←</router-link>
         <div>
-          <router-link to="/meetings" class="back">← Meetings</router-link>
-          <div><input v-model="meeting.title" class="title-input" aria-label="Meeting name" @change="save" /></div>
-          <div class="muted">
-            {{ meeting.date }}<span v-if="meeting.time"> · {{ meeting.time }}</span>
-            <span v-if="project"> · from <router-link :to="`/projects/${project.id}`">{{ project.name }}</router-link></span>
+          <h1><input :value="m.title" type="text" aria-label="Meeting name" style="font: inherit; background: transparent; border: 0; padding: 0; min-height: 0; width: min(520px, 70vw)" @change="rename" /></h1>
+          <div class="sub">{{ m.date }}<span v-if="m.minutes"> · {{ m.minutes }} min</span><span v-if="m.audience"> · {{ m.audience }}</span></div>
+        </div>
+        <span class="sp"></span>
+        <div class="prog">
+          <span>{{ prog.done }}/{{ prog.total }} covered</span>
+          <div class="bar"><i :style="{ width: pct + '%' }"></i></div>
+        </div>
+        <div class="seg" role="tablist">
+          <button v-for="t in tabs" :key="t.id" :class="{ on: tab === t.id }" role="tab" :aria-selected="tab === t.id" type="button" @click="setTab(t.id)">{{ t.label }}</button>
+        </div>
+        <div class="seg" aria-label="Theme">
+          <button v-for="t in themes" :key="t.id" :class="{ on: theme === t.id }" type="button" @click="setTheme(t.id)">{{ t.label }}</button>
+        </div>
+        <button class="btn mav" type="button" @click="toggleMav">Mavae</button>
+      </div>
+
+      <div class="layout">
+        <div class="main">
+          <!-- RUN -->
+          <div v-if="tab === 'run'" class="run">
+            <div class="list">
+              <template v-for="s in sections" :key="s.id">
+                <div v-if="inSection(s.id).length" class="sec"><span>{{ s.label }}</span><span>{{ inSection(s.id).filter((i) => i.done).length }}/{{ inSection(s.id).length }}</span></div>
+                <div v-for="it in inSection(s.id)" :key="it.id" class="row" :class="{ sel: cur && cur.id === it.id, dn: it.done }" role="button" tabindex="0" @click="select(it.id)" @keydown.enter="select(it.id)">
+                  <button class="ck" :class="{ on: it.done, lock: !it.done && !!why(it), shake: shaking === it.id }" type="button" :aria-pressed="it.done" :aria-label="it.done ? 'Mark not covered' : 'Mark covered'" @click.stop="tap(it.id)">{{ it.done ? "✓" : "" }}</button>
+                  <span class="dot" :style="{ background: `var(--p${it.priority})` }" :title="PRIORITY_LABEL[it.priority]"></span>
+                  <span class="t">{{ it.name }}</span>
+                  <span v-if="openQs(it).length" class="badge">? {{ openQs(it).length }}</span>
+                  <span v-if="it.needsFollowup" class="badge f">F/U</span>
+                </div>
+              </template>
+              <form class="panel" style="margin-top: 10px; display: grid; gap: 8px" @submit.prevent="addItem">
+                <div class="small">Add a point</div>
+                <input v-model="draft.name" type="text" placeholder="What to cover" aria-label="What to cover" />
+                <div class="form" style="grid-template-columns: 1fr 1fr auto">
+                  <input v-model="draft.office" type="text" placeholder="Office" aria-label="Office" />
+                  <select v-model="draft.priority" aria-label="Priority">
+                    <option v-for="p in priorities" :key="p" :value="p">{{ PRIORITY_LABEL[p] }}</option>
+                  </select>
+                  <button class="btn" type="submit">Add</button>
+                </div>
+              </form>
+            </div>
+
+            <div v-if="cur" class="det">
+              <div style="display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap">
+                <div style="flex: 1; min-width: 0">
+                  <h2>{{ cur.name }}</h2>
+                  <div class="tk" style="margin-top: 6px">
+                    <span class="chip"><span class="dot" :style="{ background: `var(--p${cur.priority})` }"></span>{{ PRIORITY_LABEL[cur.priority] }}</span>
+                    <span v-if="cur.office" class="chip">{{ cur.office }}</span>
+                    <span v-if="cur.due" class="chip">Due {{ cur.due }}</span>
+                    <span v-if="cur.status" class="chip">{{ cur.status }}</span>
+                  </div>
+                </div>
+                <button class="btn" type="button" @click="editing = !editing">{{ editing ? "Close editor" : "Edit" }}</button>
+                <button class="btn" :class="{ pri: !cur.done && !why(cur) }" type="button" :disabled="!cur.done && !!why(cur)" @click="tap(cur.id)">{{ cur.done ? "Reopen" : "Cross off" }}</button>
+              </div>
+              <item-editor v-if="editing" :item="cur" @update="changeItem" @remove="dropItem(cur.id)" @done="editing = false" />
+              <template v-if="!editing">
+              <div v-if="why(cur) && !cur.done" class="why" :class="{ shake: shaking === cur.id }">{{ why(cur) }}</div>
+              <div v-if="cur.roadblock" class="q" style="border-left: 5px solid var(--warn)"><h3>ROADBLOCK</h3><div>{{ cur.roadblock }}</div></div>
+
+              <div v-if="cur.lines.length">
+                <h3 style="margin-bottom: 8px">WHAT I'LL SAY</h3>
+                <ul class="beats">
+                  <li v-for="(l, i) in cur.lines" :key="i">
+                    <button class="beat" :class="{ dn: l.d, cur: nextLine === i }" type="button" @click="tick(cur.id, i)">
+                      <span class="n">{{ l.d ? "✓" : i + 1 }}</span><span>{{ l.t }}</span>
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              <div v-for="q in cur.questions" :key="q.id" class="q">
+                <b>{{ q.text }}</b>
+                <div v-if="q.answer" class="saved"><span>Saved: {{ q.answer }}</span><button class="btn" type="button" @click="reopen(cur.id, q.id)">Change</button></div>
+                <template v-else>
+                  <label v-for="o in q.options" :key="o.t" class="opt" :class="{ sel: picks[cur.id + q.id] === o.t }">
+                    <input type="radio" :name="cur.id + q.id" :value="o.t" v-model="picks[cur.id + q.id]" />
+                    <span>{{ o.t }}<span v-if="o.fu" class="small"> · needs a follow-up</span></span>
+                  </label>
+                  <div><button class="btn pri" type="button" :disabled="!picks[cur.id + q.id]" @click="save(cur.id, q.id)">Save answer</button></div>
+                </template>
+              </div>
+
+              <div class="q">
+                <h3>FOLLOW-UP</h3>
+                <label class="opt" style="min-height: 40px">
+                  <input type="checkbox" :checked="cur.needsFollowup" @change="setFollowup(cur.id, ($event.target as HTMLInputElement).checked)" />
+                  <span>This needs a follow-up</span>
+                </label>
+                <div v-for="f in followUpsFor(m, cur.id)" :key="f.id" class="fu" :class="{ un: !f.owner }">
+                  <span style="flex: 1; min-width: 0">{{ f.text }} <span class="o">· {{ f.owner || "no owner yet" }}</span><span v-if="f.due" class="small"> · by {{ f.due }}</span></span>
+                  <button class="btn" type="button" @click="dropFollowUp(f.id)">Remove</button>
+                </div>
+                <div v-if="cur.needsFollowup" class="form" style="grid-template-columns: 1fr 1fr 1fr auto">
+                  <input v-model="fu.text" type="text" placeholder="What needs to happen" aria-label="Follow-up" />
+                  <input v-model="fu.owner" type="text" placeholder="Who owns it" aria-label="Owner" />
+                  <input v-model="fu.due" type="text" placeholder="By when" aria-label="Due" />
+                  <button class="btn" type="button" :disabled="!fu.text.trim() || !fu.owner.trim()" @click="addFu(cur.id)">Add</button>
+                </div>
+              </div>
+              </template>
+            </div>
+            <div v-else class="det empty"><h2>Nothing to cover yet</h2><div class="small">Add a point on the left, or pick a project when you create the meeting.</div></div>
           </div>
-        </div>
-        <div class="pj-actions">
-          <button v-if="project" class="pb" type="button" @click="refresh">Refresh from project</button>
-          <button class="pb" :class="{ danger: armDelete }" type="button" @click="del">
-            {{ armDelete ? "Click again to confirm" : "Delete" }}
-          </button>
-        </div>
-      </div>
 
-      <div class="mt-bar"><i :style="{ width: pct + '%' }"></i></div>
-      <div class="muted">
-        {{ prog.covered }} of {{ prog.total }} covered<span v-if="prog.mustLeft"> · {{ prog.mustLeft }} must-cover left</span>
-        <span v-if="prog.followUps"> · {{ prog.followUps }} follow-up{{ prog.followUps === 1 ? "" : "s" }}</span>
-      </div>
-
-      <div class="mt-tabs" role="tablist">
-        <button v-for="t in tabs" :key="t.id" class="mt-tab" :class="{ on: tab === t.id }" role="tab" :aria-selected="tab === t.id" type="button" @click="tab = t.id">{{ t.label }}</button>
-      </div>
-
-      <!-- RUN: tap to cross off; locked while a question or follow-up is open -->
-      <div v-show="tab === 'run'">
-        <div v-if="!meeting.items.length" class="empty-state">
-          <h3>Nothing to cover yet</h3>
-          <p>Add a point below, or pick a project when you create the meeting.</p>
-        </div>
-        <div v-for="it in ordered" :key="it.id" class="it" :class="[it.priority, { done: it.covered }]">
-          <button class="tick" :class="{ locked: !it.covered && !!block(it) }" type="button" :aria-pressed="it.covered" :aria-label="it.covered ? 'Mark not covered' : 'Mark covered'" @click="tap(it)">
-            <span v-if="it.covered">✓</span>
-          </button>
-          <div class="body">
-            <div class="tp">{{ it.topic }}</div>
-            <div class="meta">
-              <span class="chip" :class="it.priority">{{ label(it.priority) }}</span>
-              <span>{{ it.office }}</span>
-            </div>
-            <ul v-if="it.points.length" class="pts">
-              <li v-for="(p, i) in it.points" :key="i">{{ p }}</li>
-            </ul>
-
-            <div v-for="q in it.questions" :key="q.id" class="qbox">
-              <div class="q">{{ q.text }}</div>
-              <label v-for="o in q.options" :key="o" class="opt">
-                <input type="radio" :name="`${it.id}-${q.id}`" :value="o" v-model="picks[`${it.id}-${q.id}`]" />
-                {{ o }}
-              </label>
-              <div class="pj-actions" style="margin-top: 0.3em">
-                <button class="pb" type="button" :disabled="!picks[`${it.id}-${q.id}`]" @click="answer(it, q.id)">Save</button>
-                <span v-if="q.saved" class="saved">Saved: {{ q.answer }}</span>
+          <!-- QUICK SHEET -->
+          <div v-else-if="tab === 'sheet'" class="sheet">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+              <div class="seg">
+                <button :class="{ on: group === 'office' }" type="button" @click="group = 'office'">By office</button>
+                <button :class="{ on: group === 'priority' }" type="button" @click="group = 'priority'">By priority</button>
               </div>
+              <button class="btn" :class="{ pri: must }" type="button" @click="must = !must">Must-cover only</button>
+              <span class="small">Tap to cross off. Same rules as the runner.</span>
             </div>
-
-            <label class="opt" style="display: flex; gap: 0.5em; align-items: center; margin-top: 0.5em">
-              <input type="checkbox" v-model="it.followUp.needed" @change="save" />
-              Needs a follow-up
-            </label>
-            <div v-if="it.followUp.needed" class="fbox">
-              <div class="row">
-                <input v-model="it.followUp.text" placeholder="What needs to happen" aria-label="Follow-up" @change="save" />
-              </div>
-              <div class="row">
-                <input v-model="it.followUp.owner" placeholder="Who owns it" aria-label="Owner" @change="save" />
-                <input v-model="it.followUp.due" type="date" aria-label="Due date" @change="save" />
-              </div>
-            </div>
-            <div v-if="lock[it.id]" class="lockmsg">{{ lock[it.id] }}</div>
-          </div>
-        </div>
-
-        <form class="pj-actions" style="margin-top: 1em" @submit.prevent="addItem">
-          <input v-model="newTopic" placeholder="Add a point" aria-label="New point" style="flex: 1 1 200px" />
-          <input v-model="newOffice" placeholder="Office" aria-label="Office" style="flex: 0 1 140px" />
-          <select v-model="newPriority" aria-label="Priority">
-            <option value="must">Must cover</option>
-            <option value="should">Should cover</option>
-            <option value="fyi">FYI</option>
-          </select>
-          <button class="pb" type="submit">Add</button>
-        </form>
-      </div>
-
-      <!-- QUICK SHEET: one page, by office and priority -->
-      <div v-show="tab === 'sheet'">
-        <label class="opt" style="display: flex; gap: 0.5em; align-items: center; margin-bottom: 0.8em">
-          <input type="checkbox" v-model="mustOnly" /> Must-cover only (short on time)
-        </label>
-        <div v-for="g in sheet" :key="g.office" class="og">
-          <h3><span>{{ g.office }}</span><span class="muted">{{ g.covered }}/{{ g.count }}</span></h3>
-          <template v-for="p in priorities" :key="p">
-            <template v-if="g.byPriority[p].length">
-              <div class="pr">{{ label(p) }}</div>
-              <div v-for="it in g.byPriority[p]" :key="it.id" class="qrow" :class="{ done: it.covered }" @click="tap(it)">
-                <span class="tickm"><template v-if="it.covered">✓</template></span>
-                <span class="t">{{ it.topic }}</span>
+            <template v-for="g in sheet" :key="g.label">
+              <div class="g"><span>{{ g.label }}</span><span class="small">{{ g.items.filter((i) => i.done).length }}/{{ g.items.length }}</span></div>
+              <div v-for="it in g.items" :key="it.id" class="sr" :class="{ dn: it.done }">
+                <button class="ck" :class="{ on: it.done, lock: !it.done && !!why(it), shake: shaking === it.id }" type="button" :aria-pressed="it.done" @click="tap(it.id)">{{ it.done ? "✓" : "" }}</button>
+                <div class="b">
+                  <div class="h"><span class="nm">{{ it.name }}</span>
+                    <span class="chip"><span class="dot" :style="{ background: `var(--p${it.priority})` }"></span>{{ PRIORITY_LABEL[it.priority] }}</span>
+                    <span v-if="group === 'priority' && it.office" class="chip">{{ it.office }}</span>
+                    <span v-if="it.due" class="chip">{{ it.due }}</span>
+                    <span v-if="openQs(it).length" class="badge">? {{ openQs(it).length }}</span>
+                  </div>
+                  <ul v-if="it.lines.length"><li v-for="(l, i) in it.lines" :key="i">{{ l.t }}</li></ul>
+                  <div v-if="why(it) && shaking === it.id" class="why">{{ why(it) }}</div>
+                </div>
               </div>
             </template>
-          </template>
-        </div>
-        <p v-if="!sheet.length" class="muted">Nothing to show.</p>
-      </div>
+            <div v-if="!sheet.length" class="empty small">Nothing to show.</div>
+          </div>
 
-      <!-- DASHBOARD: office x priority, tap a cell to expand -->
-      <div v-show="tab === 'dash'">
-        <table class="dash">
-          <thead>
-            <tr>
-              <th class="off">Office</th>
-              <th v-for="p in priorities" :key="p">{{ label(p) }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="g in offices" :key="g.office">
-              <td class="off">{{ g.office }}</td>
-              <td v-for="p in priorities" :key="p">
-                <button
-                  class="cell"
-                  type="button"
-                  :class="{ empty: !g.byPriority[p].length, on: open.office === g.office && open.priority === p, allDone: g.byPriority[p].length > 0 && g.byPriority[p].every((i) => i.covered) }"
-                  :disabled="!g.byPriority[p].length"
-                  @click="toggleCell(g.office, p)"
-                >
-                  <div class="n">{{ g.byPriority[p].length }}</div>
-                  <div class="s">{{ g.byPriority[p].filter((i) => i.covered).length }} covered</div>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="drill" :class="{ open: !!drill.length }">
-          <div class="og">
-            <h3><span>{{ open.office }} · {{ open.priority ? label(open.priority) : "" }}</span></h3>
-            <div v-for="it in drill" :key="it.id">
-              <div class="qrow" :class="{ done: it.covered }" @click="tap(it)">
-                <span class="tickm"><template v-if="it.covered">✓</template></span>
-                <span class="t">{{ it.topic }}</span>
+          <!-- DASHBOARD -->
+          <div v-else-if="tab === 'dash'" class="dash" :class="{ big }">
+            <div class="dtop">
+              <svg class="ring" viewBox="0 0 100 100" role="img" :aria-label="`${pct}% covered`">
+                <circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="10" />
+                <circle cx="50" cy="50" r="40" fill="none" stroke="var(--acc)" stroke-width="10" stroke-linecap="round" :stroke-dasharray="`${(pct / 100) * 251.3} 251.3`" transform="rotate(-90 50 50)" />
+                <text x="50" y="56" text-anchor="middle" font-size="22" font-weight="800">{{ pct }}%</text>
+              </svg>
+              <div class="strip">
+                <h3>OPEN QUESTIONS</h3>
+                <ul v-if="questionList.length"><li v-for="q in questionList" :key="q.id">{{ q.text }}</li></ul>
+                <div v-else class="small">None open.</div>
               </div>
-              <ul class="pts" style="margin-left: 2em"><li v-for="(p, i) in it.points" :key="i">{{ p }}</li></ul>
+              <div class="strip">
+                <h3>FOLLOW-UPS</h3>
+                <ul v-if="openFollowUps.length"><li v-for="f in openFollowUps" :key="f.id">{{ f.text }} <span class="small">· {{ f.owner }}</span></li></ul>
+                <div v-else class="small">None yet.</div>
+              </div>
+              <button class="btn" type="button" @click="big = !big">{{ big ? "Smaller text" : "Bigger text" }}</button>
+            </div>
+            <div class="grid">
+              <div class="ch h0"></div>
+              <div v-for="c in columns" :key="c.id" class="ch"><span class="dot" :style="{ background: `var(--p${c.id === 'X' ? 'L' : c.id})` }"></span>{{ c.label.toUpperCase() }}</div>
+              <template v-for="r in rows" :key="r.office">
+                <div class="oh">{{ r.office }}</div>
+                <div v-for="c in columns" :key="c.id" class="cell">
+                  <div v-for="it in r.cells[c.id]" :key="it.id" class="dc" :class="{ dn: it.done, open: openCard === it.id }" :style="{ '--pc': `var(--p${it.priority})` }" role="button" tabindex="0" @click="openCard = openCard === it.id ? '' : it.id" @keydown.enter="openCard = openCard === it.id ? '' : it.id">
+                    <span class="nm">{{ it.name }}</span>
+                    <span class="mt"><span v-if="it.due">{{ it.due }}</span><span v-if="openQs(it).length" class="badge">? {{ openQs(it).length }}</span><span v-if="it.done" class="badge f">Done</span></span>
+                    <div class="xp"><div>
+                      <ul><li v-for="(l, i) in it.lines" :key="i">{{ l.t }}</li></ul>
+                      <button class="btn" type="button" @click.stop="tap(it.id)">{{ it.done ? "Reopen" : "Cross off" }}</button>
+                      <div v-if="why(it) && shaking === it.id" class="why">{{ why(it) }}</div>
+                    </div></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <div v-for="g in others" :key="g.label" class="strip">
+              <h3>{{ g.label }}</h3>
+              <ul><li v-for="it in g.items" :key="it.id"><b>{{ it.name }}</b><span v-for="(l, i) in it.lines" :key="i" class="small"> · {{ l.t }}</span></li></ul>
+            </div>
+          </div>
+
+          <!-- FOLLOW-UPS and RECAP -->
+          <div v-else class="det" style="max-width: 900px">
+            <div class="panel">
+              <h3 style="margin-bottom: 8px">FOLLOW-UPS</h3>
+              <div v-if="!m.followups.length" class="small">None yet.</div>
+              <div v-for="f in m.followups" :key="f.id" class="fu" :class="{ un: !f.owner }">
+                <button class="ck" :class="{ on: f.done }" type="button" :aria-pressed="f.done" @click="flipFollowUp(f.id)">{{ f.done ? "✓" : "" }}</button>
+                <span style="flex: 1; min-width: 0"><b>{{ f.text }}</b> <span class="o">· {{ f.owner || "no owner yet" }}</span><span v-if="f.due" class="small"> · by {{ f.due }}</span><span v-if="f.from" class="small"> · {{ f.from }}</span></span>
+              </div>
+            </div>
+            <div v-if="m.followups.length || m.items.some((i) => i.needsFollowup)" class="panel">
+              <h3 style="margin-bottom: 8px">TURN THEM INTO PROJECT WORK</h3>
+              <div class="small" style="margin-bottom: 8px">Open follow-ups become tasks, grouped under the point they came from. Doing it twice never adds the same task again.</div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+                <button class="btn pri" type="button" :disabled="busy" @click="makeProject">Make a project from these</button>
+                <select v-model="targetProject" aria-label="Existing project">
+                  <option value="">Add to an existing project…</option>
+                  <option v-for="p in projects.items" :key="p.id" :value="p.id">{{ p.name }}</option>
+                </select>
+                <button class="btn" type="button" :disabled="busy || !targetProject" @click="addToProject">Add</button>
+              </div>
+              <div v-if="projectNote" class="small" style="margin-top: 8px" role="status">{{ projectNote }}</div>
+            </div>
+            <div class="panel">
+              <h3 style="margin-bottom: 8px">WHO GETS THE RECAP</h3>
+              <recipient-picker :model-value="m.recipients" :contacts="store.contacts" @update:model-value="setRecipients" @update:contacts="saveBook" />
+            </div>
+            <div class="panel">
+              <h3 style="margin-bottom: 8px">RECAP</h3>
+              <pre class="recap">{{ recap.body }}</pre>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px">
+                <a v-if="m.recipients.length" class="btn pri" :href="mailto" @click="remember">Email recap</a>
+                <button class="btn" type="button" @click="copyRecap">{{ copied ? "Copied" : "Copy recap" }}</button>
+                <button class="btn" type="button" @click="finish">{{ m.status === "done" ? "Reopen meeting" : "Mark meeting done" }}</button>
+                <button v-if="project" class="btn" type="button" @click="refresh">Refresh from project</button>
+                <button class="btn" :class="{ pri: armDelete }" type="button" @click="del">{{ armDelete ? "Click again to delete" : "Delete meeting" }}</button>
+              </div>
+              <div v-if="!m.recipients.length" class="small" style="margin-top: 8px">Pick who gets it, then email it from here.</div>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- FOLLOW-UPS and RECAP -->
-      <div v-show="tab === 'recap'">
-        <h2 class="pj-h">Follow-ups</h2>
-        <div v-if="!followUps.length" class="muted">No follow-ups yet.</div>
-        <div v-for="it in followUps" :key="it.id" class="qrow" style="cursor: default">
-          <span class="t"><b>{{ it.followUp.text || it.topic }}</b>
-            <span class="muted"> · {{ it.followUp.owner || "no owner yet" }}<span v-if="it.followUp.due"> · by {{ it.followUp.due }}</span></span>
-          </span>
+        <!-- MAVAE -->
+        <div v-if="mavOpen" class="aside">
+          <div class="mav">
+            <div class="hd"><span class="av">M</span><b style="flex: 1">Mavae</b><button class="btn" type="button" aria-label="Minimize Mavae" @click="toggleMav">–</button></div>
+            <div class="small" style="color: var(--violhi)">Pick one. I'll open Mavae with this meeting already explained to her.</div>
+            <button v-for="a in asks" :key="a.id" class="a" type="button" @click="askMavae(a.id)">{{ a.label }}</button>
+            <div v-if="mavNote" class="out">{{ mavNote }}</div>
+          </div>
         </div>
-
-        <h2 class="pj-h">Who gets the recap</h2>
-        <recipient-picker v-model="meeting.recipients" :contacts="store.contacts" @update:modelValue="save" @update:contacts="saveBook" />
-
-        <h2 class="pj-h">Recap</h2>
-        <pre class="recap">{{ recap.body }}</pre>
-        <div class="pj-actions" style="margin-top: 0.6em">
-          <a v-if="meeting.recipients.length" class="pb pri" :href="mailto" @click="sent">Email recap</a>
-          <button class="pb" type="button" @click="copyRecap">{{ copied ? "Copied" : "Copy recap" }}</button>
-          <button class="pb" type="button" @click="finish">{{ meeting.status === "done" ? "Reopen meeting" : "Mark meeting done" }}</button>
-        </div>
-        <p v-if="!meeting.recipients.length" class="muted">Pick who gets it, then email it from here.</p>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -191,27 +256,52 @@
 import { computed, inject, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import HeaderBar from "@/components/header/HeaderBar.vue";
+import ItemEditor from "@/components/meetings/ItemEditor.vue";
 import RecipientPicker from "@/components/meetings/RecipientPicker.vue";
 import { useMeetingsStore } from "@/stores/meetings";
 import { useProjectsStore } from "@/stores/projects";
 import { copy } from "@/utils/clipboard";
 import {
+  DASH_COLUMNS,
+  MAVAE_ASKS,
   PRIORITIES,
   PRIORITY_LABEL,
+  PRIORITY_RANK,
+  SECTIONS,
+  addFollowUp,
   blankItem,
   buildRecap,
+  clearAnswer,
   coverBlock,
-  groupByOffice,
+  dashboardRows,
+  followUpsFor,
   mailtoLink,
+  mavaePrompt,
+  openQuestions,
+  otherSections,
   progress,
+  removeFollowUp,
+  removeItem,
+  replaceItem,
   rememberContacts,
   saveAnswer,
+  setNeedsFollowup,
+  sheetGroups,
   syncItemsWithProject,
-  toggleCovered,
+  toggleDone,
+  toggleFollowUp,
+  toggleLine,
 } from "@/utils/meetingLogic";
-import type { Contact, MeetingItem, MeetingPriority } from "@/types/meetings";
-import "@/css/projects.css";
+import type { MavaeAsk } from "@/utils/meetingLogic";
+import { mergeFollowUpsIntoProject, projectFromMeeting } from "@/utils/meetingProject";
+import { THEMES, readPref, readTheme, writePref } from "@/utils/meetingPrefs";
+import type { Contact, Meeting, MeetingItem, MeetingPriority, MeetingSection, MeetingTheme } from "@/types/meetings";
 import "@/css/meetings.css";
+
+// Where people talk to Mavae. The brief is passed in the address, so Drive never sees her answers.
+const MAVAE_URL = "https://hub.millitop.net/mavae/app";
+
+type Tab = "run" | "sheet" | "dash" | "recap";
 
 const $showError = inject<IToastError>("$showError")!;
 const route = useRoute();
@@ -220,125 +310,188 @@ const store = useMeetingsStore();
 const projects = useProjectsStore();
 
 const loading = ref(true);
-const tab = ref<"run" | "sheet" | "dash" | "recap">("run");
-const tabs = [
+const tabs: { id: Tab; label: string }[] = [
   { id: "run", label: "Run" },
   { id: "sheet", label: "Quick sheet" },
   { id: "dash", label: "Dashboard" },
-  { id: "recap", label: "Follow-ups & recap" },
-] as const;
+  { id: "recap", label: "Follow-ups" },
+];
+const savedTab = readPref("mr-tab", "run");
+const tab = ref<Tab>(tabs.some((x) => x.id === savedTab) ? (savedTab as Tab) : "run");
+const setTab = (t: Tab) => {
+  tab.value = t;
+  writePref("mr-tab", t);
+};
+const themes = THEMES;
+const theme = ref<MeetingTheme>(readTheme());
+const setTheme = (t: MeetingTheme) => {
+  theme.value = t;
+  writePref("mr-theme", t);
+};
 const priorities = PRIORITIES;
-const label = (p: MeetingPriority) => PRIORITY_LABEL[p];
+const sections = SECTIONS;
+const columns = DASH_COLUMNS;
+const asks = MAVAE_ASKS;
 
-const meeting = computed(() => store.byId(String(route.params.id)));
-const project = computed(() => (meeting.value ? projects.byId(meeting.value.projectId) : undefined));
+const m = computed(() => store.byId(String(route.params.id)));
+const project = computed(() => (m.value ? projects.byId(m.value.projectId) : undefined));
 
-const prog = computed(() =>
-  meeting.value ? progress(meeting.value) : { total: 0, covered: 0, mustLeft: 0, followUps: 0 }
-);
-const pct = computed(() => (prog.value.total ? Math.round((prog.value.covered / prog.value.total) * 100) : 0));
-
-const rank: Record<MeetingPriority, number> = { must: 0, should: 1, fyi: 2 };
-// Stable: items of the same priority keep the order they were added in.
-const ordered = computed(() =>
-  meeting.value
-    ? meeting.value.items
-        .map((it, i) => ({ it, i }))
-        .sort((a, b) => rank[a.it.priority] - rank[b.it.priority] || a.i - b.i)
-        .map((x) => x.it)
-    : []
-);
-
-const picks = reactive<Record<string, string>>({});
-const lock = reactive<Record<string, string>>({});
-const block = (it: MeetingItem) => coverBlock(it);
-
-let timer: number | undefined;
-const save = () => {
-  const m = meeting.value;
-  if (!m) return;
-  window.clearTimeout(timer);
-  timer = window.setTimeout(() => {
-    store.persist(m.id).catch((e: any) => $showError(e));
-  }, 300);
+const apply = (next: Meeting) => {
+  store.replace(next).catch((e: any) => $showError(e));
 };
 
-const replaceItem = (next: MeetingItem) => {
-  const m = meeting.value;
-  if (!m) return;
-  const i = m.items.findIndex((x) => x.id === next.id);
-  if (i >= 0) m.items[i] = next;
-  if (m.status === "draft") m.status = "running";
-  save();
-};
+const prog = computed(() => (m.value ? progress(m.value) : { total: 0, done: 0, openQs: 0, followUps: 0 }));
+const pct = computed(() => (prog.value.total ? Math.round((prog.value.done / prog.value.total) * 100) : 0));
 
-const tap = (it: MeetingItem) => {
-  const next = toggleCovered(it);
-  if (next === it) {
-    // Refused: say why, right there.
-    lock[it.id] = coverBlock(it) || "";
-    window.setTimeout(() => delete lock[it.id], 3500);
+const inSection = (id: MeetingSection): MeetingItem[] =>
+  m.value
+    ? m.value.items
+        .filter((i) => i.section === id)
+        .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order)
+    : [];
+
+const openQs = openQuestions;
+const why = (it: MeetingItem) => (m.value ? coverBlock(m.value, it) : null);
+
+// ---- run
+const selId = ref("");
+const cur = computed(() => {
+  if (!m.value) return undefined;
+  return m.value.items.find((i) => i.id === selId.value) || sections.flatMap((s) => inSection(s.id))[0];
+});
+const select = (id: string) => {
+  selId.value = id;
+  editing.value = false;
+};
+const nextLine = computed(() => (cur.value ? cur.value.lines.findIndex((l) => !l.d) : -1));
+
+const shaking = ref("");
+const tap = (id: string) => {
+  if (!m.value) return;
+  const r = toggleDone(m.value, id);
+  if (r.why) {
+    // Refused: shake it and say why, right there.
+    shaking.value = id;
+    window.setTimeout(() => (shaking.value = ""), 3500);
     return;
   }
-  delete lock[it.id];
-  replaceItem(next);
+  shaking.value = "";
+  apply(r.meeting);
+};
+const tick = (id: string, i: number) => m.value && apply(toggleLine(m.value, id, i));
+
+const picks = reactive<Record<string, string>>({});
+const save = (id: string, qid: string) => {
+  const pick = picks[id + qid];
+  if (!m.value || !pick) return;
+  apply(saveAnswer(m.value, id, qid, pick));
+  delete picks[id + qid];
+};
+const reopen = (id: string, qid: string) => m.value && apply(clearAnswer(m.value, id, qid));
+
+const fu = reactive({ text: "", owner: "", due: "" });
+const setFollowup = (id: string, on: boolean) => m.value && apply(setNeedsFollowup(m.value, id, on));
+const addFu = (id: string) => {
+  if (!m.value) return;
+  apply(addFollowUp(m.value, id, { text: fu.text, owner: fu.owner, due: fu.due }));
+  fu.text = fu.owner = fu.due = "";
+};
+const dropFollowUp = (id: string) => m.value && apply(removeFollowUp(m.value, id));
+const flipFollowUp = (id: string) => m.value && apply(toggleFollowUp(m.value, id));
+
+// ---- edit a point (name, priority, lines, questions and their follow-up flags)
+const editing = ref(false);
+const changeItem = (next: MeetingItem) => m.value && apply(replaceItem(m.value, next));
+const dropItem = (id: string) => {
+  if (!m.value) return;
+  apply(removeItem(m.value, id));
+  selId.value = "";
+  editing.value = false;
 };
 
-const answer = (it: MeetingItem, qid: string) => {
-  const pick = picks[`${it.id}-${qid}`];
-  if (!pick) return;
-  replaceItem(saveAnswer(it, qid, pick));
-  delete lock[it.id];
-};
-
-const newTopic = ref("");
-const newOffice = ref("");
-const newPriority = ref<MeetingPriority>("should");
-const addItem = () => {
-  const m = meeting.value;
-  if (!m || !newTopic.value.trim()) return;
-  m.items.push(blankItem(newTopic.value.trim(), newOffice.value, newPriority.value));
-  newTopic.value = "";
-  save();
-};
-
-const mustOnly = ref(false);
-const sheet = computed(() => (meeting.value ? groupByOffice(meeting.value.items, mustOnly.value) : []));
-const offices = computed(() => (meeting.value ? groupByOffice(meeting.value.items) : []));
-
-const open = reactive<{ office: string; priority: MeetingPriority | "" }>({ office: "", priority: "" });
-const toggleCell = (office: string, p: MeetingPriority) => {
-  if (open.office === office && open.priority === p) {
-    open.office = "";
-    open.priority = "";
-  } else {
-    open.office = office;
-    open.priority = p;
+// ---- follow-ups into projects
+const busy = ref(false);
+const targetProject = ref("");
+const projectNote = ref("");
+const makeProject = async () => {
+  if (!m.value) return;
+  const p = projectFromMeeting(m.value, projects.takenIds);
+  if (!p) {
+    projectNote.value = "There is nothing open to carry over yet.";
+    return;
+  }
+  busy.value = true;
+  try {
+    await projects.create(p);
+    router.push({ path: `/projects/${p.id}` });
+  } catch (e: any) {
+    $showError(e);
+  } finally {
+    busy.value = false;
   }
 };
-const drill = computed(() => {
-  if (!open.priority) return [];
-  const g = offices.value.find((x) => x.office === open.office);
-  return g ? g.byPriority[open.priority] : [];
-});
+const addToProject = async () => {
+  const pr = projects.byId(targetProject.value);
+  if (!m.value || !pr) return;
+  const r = mergeFollowUpsIntoProject(pr, m.value);
+  if (!r.added) {
+    projectNote.value = "Those follow-ups are already in that project.";
+    return;
+  }
+  busy.value = true;
+  try {
+    Object.assign(pr, r.project);
+    await projects.persist(pr.id);
+    projectNote.value = `Added ${r.added} task${r.added === 1 ? "" : "s"} to ${pr.name}.`;
+  } catch (e: any) {
+    $showError(e);
+  } finally {
+    busy.value = false;
+  }
+};
 
-const followUps = computed(() => (meeting.value ? meeting.value.items.filter((i) => i.followUp.needed) : []));
-const recap = computed(() => (meeting.value ? buildRecap(meeting.value) : { subject: "", body: "" }));
-const mailto = computed(() =>
-  meeting.value ? mailtoLink(meeting.value.recipients, recap.value.subject, recap.value.body) : "#"
+const draft = reactive<{ name: string; office: string; priority: MeetingPriority }>({ name: "", office: "", priority: "M" });
+const addItem = () => {
+  if (!m.value || !draft.name.trim()) return;
+  const it = blankItem(draft.name.trim(), draft.office, draft.priority, [], m.value.items.length + 1);
+  apply({ ...m.value, items: [...m.value.items, it] });
+  selId.value = it.id;
+  draft.name = "";
+};
+
+const rename = (e: Event) => {
+  if (!m.value) return;
+  const title = (e.target as HTMLInputElement).value.trim();
+  if (title) apply({ ...m.value, title });
+};
+
+// ---- sheet and dashboard
+const group = ref<"office" | "priority">("office");
+const must = ref(false);
+const sheet = computed(() => (m.value ? sheetGroups(m.value, group.value, must.value) : []));
+const rows = computed(() => (m.value ? dashboardRows(m.value) : []));
+const others = computed(() => (m.value ? otherSections(m.value) : []));
+const openCard = ref("");
+const big = ref(false);
+const questionList = computed(() =>
+  m.value ? m.value.items.flatMap((i) => openQuestions(i).map((q) => ({ id: i.id + q.id, text: `${i.name}: ${q.text}` }))) : []
 );
-const copied = ref(false);
+const openFollowUps = computed(() => (m.value ? m.value.followups.filter((f) => !f.done) : []));
 
+// ---- recap
+const recap = computed(() => (m.value ? buildRecap(m.value) : { subject: "", body: "" }));
+const mailto = computed(() => (m.value ? mailtoLink(m.value.recipients, recap.value.subject, recap.value.body) : "#"));
+const copied = ref(false);
+const setRecipients = (list: string[]) => m.value && apply({ ...m.value, recipients: list });
 const saveBook = (book: Contact[]) => {
   store.setContacts(book).catch((e: any) => $showError(e));
 };
 // Everyone picked comes back first next time.
 const remember = () => {
-  const m = meeting.value;
-  if (!m || !m.recipients.length) return;
-  saveBook(rememberContacts(store.contacts, m.recipients.map((email) => ({ email }))));
+  if (m.value && m.value.recipients.length) {
+    saveBook(rememberContacts(store.contacts, m.value.recipients.map((email) => ({ email }))));
+  }
 };
-const sent = () => remember();
 const copyRecap = async () => {
   try {
     await copy({ text: `${recap.value.subject}\n\n${recap.value.body}` });
@@ -349,47 +502,51 @@ const copyRecap = async () => {
     $showError(e);
   }
 };
-const finish = () => {
-  const m = meeting.value;
-  if (!m) return;
-  m.status = m.status === "done" ? "running" : "done";
-  save();
-};
-
+const finish = () => m.value && apply({ ...m.value, status: m.value.status === "done" ? "running" : "done" });
 const refresh = () => {
-  const m = meeting.value;
-  const pr = project.value;
-  if (!m || !pr) return;
-  m.items = syncItemsWithProject(m.items, pr);
-  save();
+  if (m.value && project.value) apply({ ...m.value, items: syncItemsWithProject(m.value.items, project.value) });
 };
-
 const armDelete = ref(false);
 const del = async () => {
-  const m = meeting.value;
-  if (!m) return;
+  if (!m.value) return;
   if (!armDelete.value) {
     armDelete.value = true;
     window.setTimeout(() => (armDelete.value = false), 4000);
     return;
   }
   try {
-    await store.remove(m.id);
+    await store.remove(m.value.id);
     router.push({ path: "/meetings" });
   } catch (e: any) {
     $showError(e);
   }
 };
 
+// ---- Mavae
+const mavOpen = ref(readPref("mr-mav", "1") === "1");
+const mavNote = ref("");
+const toggleMav = () => {
+  mavOpen.value = !mavOpen.value;
+  writePref("mr-mav", mavOpen.value ? "1" : "0");
+};
+const askMavae = async (kind: MavaeAsk) => {
+  if (!m.value) return;
+  const prompt = mavaePrompt(m.value, kind);
+  try {
+    await copy({ text: prompt });
+  } catch {
+    /* copying is only a convenience */
+  }
+  window.open(`${MAVAE_URL}?ask=${encodeURIComponent(prompt.slice(0, 3500))}`, "_blank", "noopener");
+  mavNote.value = "Opened Mavae in a new tab. The brief is also copied, in case you want to paste it.";
+};
+
 onMounted(async () => {
   try {
     await Promise.all([store.load(), projects.load()]);
-    // Open the runner up to date with its project.
-    const m = meeting.value;
-    const pr = project.value;
-    if (m && pr && m.status !== "done") {
-      m.items = syncItemsWithProject(m.items, pr);
-      save();
+    // A meeting made from a project opens up to date with it.
+    if (m.value && project.value && m.value.status !== "done") {
+      apply({ ...m.value, items: syncItemsWithProject(m.value.items, project.value) });
     }
   } catch (e: any) {
     $showError(e);

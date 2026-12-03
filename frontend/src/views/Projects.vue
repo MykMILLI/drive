@@ -10,6 +10,7 @@
       <div class="pj-actions">
         <button class="pb pri" type="button" @click="showImport = true">Import ticket</button>
         <button class="pb" type="button" @click="newProject">New project</button>
+        <router-link class="pb" :to="{ path: '/meetings', query: { notes: '1' } }">Organize notes</router-link>
       </div>
     </div>
 

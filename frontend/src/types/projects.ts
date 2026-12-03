@@ -1,3 +1,5 @@
+import type { LinkKind } from "@/utils/links";
+
 export type Quad = "q1" | "q2" | "q3" | "q4";
 export type TaskState = "todo" | "prog" | "done";
 export type TaskDisplay = "todo" | "ready" | "prog" | "blocked" | "done";
@@ -25,7 +27,7 @@ export interface ProjectLink {
   url: string;
   at: number;
   /** web, doc or video; older links have none and are guessed from the address. */
-  kind?: "web" | "doc" | "video";
+  kind?: LinkKind;
 }
 
 export interface Task {

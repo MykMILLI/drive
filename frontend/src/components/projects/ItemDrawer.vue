@@ -1,31 +1,23 @@
 <template>
-  <aside class="drawer" role="dialog" :aria-label="title">
+  <aside class="drawer" :class="{ wide }" role="dialog" :aria-label="title">
     <div class="dh">
       <div>
         <b>{{ title }}</b>
         <div class="muted">{{ sub }}</div>
       </div>
+      <button class="x" type="button" :aria-label="wide ? 'Make narrower' : 'Make wider'" :title="wide ? 'Make narrower' : 'Make wider'" @click="wide = !wide">{{ wide ? "⇥" : "⇤" }}</button>
       <button class="x" type="button" aria-label="Close" @click="emit('close')">✕</button>
     </div>
 
     <div class="db">
-      <h4>Links and files · {{ links.length }}</h4>
-      <p v-if="folder" class="muted">
-        Upload files to
-        <router-link :to="folder">this project's Drive folder</router-link>
-        to get previews and share links. Add web links, documents and videos here, or link a Drive file by its path.
-      </p>
-      <div class="lk">
-        <input v-model="url" placeholder="Paste a web link, video, or a Drive file like /Documents/plan.pdf" @keyup.enter="addLink" />
-        <input v-model="label" placeholder="Label (optional)" @keyup.enter="addLink" />
-        <button class="pb" type="button" @click="addLink">Add</button>
-      </div>
-      <p v-if="linkError" class="warn">{{ linkError }}</p>
-      <div v-for="l in links" :key="l.id" class="lnk">
-        <router-link v-if="drive(l.url)" :to="l.url">{{ icon(l) }} {{ l.name }}</router-link>
-        <a v-else :href="l.url" target="_blank" rel="noopener noreferrer">{{ icon(l) }} {{ l.name }}</a>
-        <button class="x" type="button" aria-label="Remove link" @click="emit('remove-link', l.id)">✕</button>
-      </div>
+      <h4>Attachments · {{ links.length }}</h4>
+      <attach-panel
+        :links="attached"
+        :dir="dir"
+        empty="Nothing attached yet. Attach a file from Drive, upload one, drag in an email, or write a note."
+        @add="(u, n, k) => emit('add-link', n, u, k)"
+        @remove="(id) => emit('remove-link', id)"
+      />
 
       <h4>Comments · {{ cm.length }}</h4>
       <div v-for="c in cm" :key="c.id" class="cm" :class="{ act: c.activity }">
@@ -49,14 +41,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { ProjectComment, ProjectLink } from "@/types/projects";
-import { KIND_ICON, isDriveLink, linkKind, parseLink, type LinkKind } from "@/utils/links";
+import { normalizeLinks, type LinkKind } from "@/utils/links";
+import AttachPanel from "@/components/attach/AttachPanel.vue";
 
-const drive = isDriveLink;
-const icon = (l: ProjectLink) => KIND_ICON[l.kind || linkKind(l.url)];
-
-defineProps<{
+const props = defineProps<{
   title: string;
   sub: string;
   links: ProjectLink[];
@@ -72,10 +62,12 @@ const emit = defineEmits<{
   (e: "remove-comment", id: string): void;
 }>();
 
-const url = ref("");
-const label = ref("");
 const text = ref("");
-const linkError = ref("");
+const wide = ref(false);
+
+const attached = computed(() => normalizeLinks(props.links));
+// The folder prop is the Drive route (/files/Projects/<id>/); uploads go to the same folder.
+const dir = computed(() => (props.folder || "/files/Projects/").replace(/^\/files/, "").replace(/\/+$/, "") || "/Projects");
 
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, {
@@ -84,18 +76,6 @@ const when = (at: number) =>
     hour: "numeric",
     minute: "2-digit",
   });
-
-function addLink() {
-  const p = parseLink(url.value, label.value);
-  if (!p) {
-    linkError.value = "Enter a web link (http or https) or a Drive path starting with /.";
-    return;
-  }
-  linkError.value = "";
-  emit("add-link", p.name, p.url, p.kind);
-  url.value = "";
-  label.value = "";
-}
 
 function addComment() {
   const t = text.value.trim();

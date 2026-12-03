@@ -443,3 +443,25 @@ describe("a project's links reach the meeting", () => {
     expect(itemsFromProject(pr)[0].links.map((l) => [l.name, l.kind])).toEqual([["Spec", "doc"]]);
   });
 });
+
+describe("Mavae's summary lists what is attached", () => {
+  it("names the files with their Drive paths, never web addresses' details", () => {
+    let m = addMeetingLink(blankMeetingForBrief(), "/Meetings/m-b/agenda.pdf", "Agenda");
+    m = addItemLink(m, m.items[0].id, "/Meetings/m-b/Re cutover.msg");
+    m = addItemLink(m, m.items[0].id, "https://example.com/secret?token=abc");
+    const b = mavaeBrief(m);
+    expect(b.files).toEqual([
+      { name: "Agenda", kind: "doc", path: "/Meetings/m-b/agenda.pdf" },
+      { point: "Only point", name: "Re cutover.msg", kind: "email", path: "/Meetings/m-b/Re cutover.msg" },
+      { point: "Only point", name: "example.com", kind: "web" },
+    ]);
+    expect(JSON.stringify(b)).not.toContain("token=abc");
+  });
+});
+
+function blankMeetingForBrief(): Meeting {
+  return {
+    id: "m-b", title: "T", date: "", time: "", minutes: 0, audience: "", projectId: "",
+    items: [blankItem("Only point", "", "H", [], 1)], followups: [], recipients: [], links: [], status: "draft", createdAt: 1, updatedAt: 1,
+  };
+}

@@ -110,13 +110,21 @@ Without a project you can also paste a list straight into **New meeting**; it us
 
 Meetings uses Drive's own colors and follows the theme you pick in Settings, like every other page. There is no separate meetings theme.
 
-### Links, documents and videos
+### Attachments
 
-Projects and meetings can carry web links, documents and videos. Paste a web address, or a file in this Drive by its path (`/Documents/plan.pdf`; it opens in Drive). Drive guesses whether it is a web link, a document or a video from the address, and you can override it. Only http(s) addresses and Drive paths are kept.
+Projects and meetings can carry real files, not just links. On a meeting point, on the whole meeting ("Meeting materials") or on a project item (the side panel, which can be widened):
 
-- In a meeting, each point has its own list in the editor, and the runner has a "Meeting materials" list. While you run a point, its links and the meeting's links show under MATERIALS.
-- A project's parent links carry over to the matching meeting point when a runner is built from the project.
-- The runner list is sorted by priority (High first) by default; "By section" gives the old PRIORITIES / WINS / ... layout.
+- **Attach from Drive** opens a picker. Browse folders, tick files, attach.
+- **Upload files**, or drop files on the panel. They are saved in Drive under `/Meetings/<meeting id>/` or `/Projects/<project id>/`, never replacing a file with the same name, and attached.
+- **New note** writes a file (`.md`) into that folder and attaches it.
+- **Web link** adds a web page or video address (these open in their own tab).
+- **Emails.** Drag an email from Outlook onto the panel, or save it as `.msg` (Outlook for Windows) or `.eml` (Outlook on the web, Apple Mail, Thunderbird) and attach it. Emails open inside the meeting or project with subject, people, date, body and the names of their attachments. Message text is shown as text; scripts and remote images are never loaded.
+
+Attached files show where you work, not as a thumbnail: PDFs, images, video, audio, text and emails open inline, with **Full screen**, **Open in Drive** and **Download**. Other types (Word, Excel, ...) show Open in Drive and Download. In the runner, the point's and the meeting's attachments appear under MATERIALS while you run it. Mavae's meeting summary lists the attached files and their Drive paths.
+
+A project's parent attachments carry over to the matching meeting point when a runner is built from the project. Only http(s) addresses and Drive paths are kept.
+
+The runner list is sorted by priority (High first) by default; "By section" gives the old PRIORITIES / WINS / ... layout.
 
 ## Custom share slugs
 

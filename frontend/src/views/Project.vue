@@ -198,6 +198,7 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import type { LinkKind } from "@/utils/links";
 import HeaderBar from "@/components/header/HeaderBar.vue";
 import ItemDrawer from "@/components/projects/ItemDrawer.vue";
 import ProjectImport from "@/components/projects/ProjectImport.vue";
@@ -372,9 +373,9 @@ function setStatus(t: Task, ev: Event) {
 }
 
 // ---- drawer events -------------------------------------------------------
-function onAddLink(name: string, url: string) {
+function onAddLink(name: string, url: string, kind?: LinkKind) {
   if (!drawerCtx.value) return;
-  drawerCtx.value.item.links.push({ id: uid(), name, url, at: Date.now() });
+  drawerCtx.value.item.links.push({ id: uid(), name, url, at: Date.now(), kind });
   persist();
 }
 function onRemoveLink(id: string) {

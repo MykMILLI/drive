@@ -401,6 +401,7 @@ export function meetingFromOrganized(
     items,
     followups,
     recipients: [],
+    links: [],
     status: "draft",
     createdAt: now,
     updatedAt: now,

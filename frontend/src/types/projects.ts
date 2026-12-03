@@ -24,6 +24,8 @@ export interface ProjectLink {
   name: string;
   url: string;
   at: number;
+  /** web, doc or video; older links have none and are guessed from the address. */
+  kind?: "web" | "doc" | "video";
 }
 
 export interface Task {

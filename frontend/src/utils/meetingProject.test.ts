@@ -45,7 +45,7 @@ const meeting = (): Meeting => {
   b.id = "i-b";
   let m: Meeting = {
     id: "m-1", title: "IT priorities", date: "Thu Dec 3, 2026", time: "", minutes: 30, audience: "",
-    projectId: "", items: [a, b], followups: [], recipients: [], status: "running", createdAt: 1, updatedAt: 1,
+    projectId: "", items: [a, b], followups: [], recipients: [], links: [], status: "running", createdAt: 1, updatedAt: 1,
   };
   m = addFollowUp(m, "i-a", { text: "Confirm cutover date", owner: "Mykal", due: "Dec 10" });
   m = addFollowUp(m, "i-a", { text: "Order cables", owner: "", due: "" });

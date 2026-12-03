@@ -1,15 +1,14 @@
-/* Meetings: the same look as the Meeting Runner mockups (MILLITOP, CDM and Light themes). Everything is scoped to .mt-root. */
-.mt-root{--bg:#0A1426;--bar:#0C1830;--panel:#101D31;--card:#152742;--line:#1D3358;--line2:#2A4D8F;--fg:#EAF1FA;--mut:#A9BCD3;--acc:#6EEDE0;--ink:#08161C;--viol:#7C3AED;--violbg:#1A1442;--violbg2:#0F0B2B;--violline:#3B2E86;--violtx:#E0D8FF;--violhi:#B9A4FF;--warn:#F5C26B;--warnbg:#3A2F10;--ok:#5FE3A1;--okbg:#12383A;--bad:#FF5A6A;
---pH:#FF5A6A;--pMH:#FF9A5A;--pM:#F5C26B;--pML:#58A8F6;--pL:#5FE3A1;--pU:#7E90A8;--disp:Inter,system-ui,sans-serif;color-scheme:dark}
-.mt-root[data-t="cdm"]{--bg:#221518;--bar:#1B1012;--panel:#2C1D20;--card:#382529;--line:#4A3438;--line2:#8C2433;--fg:#F7F1E8;--mut:#D2C4B4;--acc:#D9A441;--ink:#221518;--disp:Fraunces,Georgia,serif;color-scheme:dark}
-.mt-root[data-t="light"]{--bg:#F3F5F9;--bar:#FFFFFF;--panel:#FFFFFF;--card:#EEF2F8;--line:#D5DCE6;--line2:#2563EB;--fg:#0A1426;--mut:#51617A;--acc:#2563EB;--ink:#FFFFFF;--violbg:#F1ECFF;--violbg2:#FFFFFF;--violline:#CBBBFF;--violtx:#3B2E86;--violhi:#6D3FE0;--warn:#9A6200;--warnbg:#FFF1D0;--ok:#157A4B;--okbg:#DDF5E8;--bad:#C0283A;--pH:#D92B3F;--pMH:#E0661F;--pM:#B98300;--pML:#1F6FD1;--pL:#1E9A62;--pU:#6B7C95;color-scheme:light}
+/* Meetings: part of Drive, so it uses Drive's own colors and theme (light, dark or whatever Settings picks). Everything is scoped to .mt-root. */
+.mt-root{--bg:var(--background);--bar:var(--surfacePrimary);--panel:var(--surfacePrimary);--card:var(--surfaceSecondary);--line:var(--borderPrimary);--line2:var(--borderSecondary);--fg:var(--textSecondary);--mut:var(--textPrimary);--acc:var(--accent);--ink:var(--accent-contrast);--viol:#8e4ec6;--violbg:rgba(142,78,198,.1);--violbg2:var(--surfacePrimary);--violline:rgba(142,78,198,.35);--violtx:var(--textSecondary);--violhi:#8e4ec6;--warn:#9a6200;--warnbg:rgba(245,165,36,.18);--ok:#1b7a4b;--okbg:rgba(48,164,108,.16);--bad:var(--red);
+--pH:#e5484d;--pMH:#f76b15;--pM:#d99a00;--pML:#2f6fed;--pL:#30a46c;--pU:#8a94a4;--disp:inherit}
+:root.dark .mt-root{--warn:#f5c26b;--ok:#5fe3a1;--okbg:rgba(95,227,161,.14);--violhi:#c9a4f0;--pM:#f5c26b;--pML:#6ea2ff}
 .mt-root *{box-sizing:border-box}
-.mt-root{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.4;padding:0 16px;min-height:100%}
+.mt-root{margin:0;color:var(--fg);font:inherit;line-height:1.4;padding:0;min-width:0}
 .mt-root button,.mt-root input,.mt-root select,.mt-root textarea{font:inherit;color:inherit}
 .mt-root button{cursor:pointer;border:0;background:none}
-.mt-root .wrap{max-width:1500px;margin:0 auto;padding-block:14px 40px;display:flex;flex-direction:column;gap:14px}
+.mt-root .wrap{max-width:1500px;margin:0 auto;padding-block:6px 40px;display:flex;flex-direction:column;gap:14px}
 .mt-root .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.mt-root .top h1{margin:0;font-family:var(--disp);font-size:24px;font-weight:700;letter-spacing:-.01em}
+.mt-root .top h1{margin:0;font-size:1.32em;font-weight:600;letter-spacing:-.01em}
 .mt-root .top .sub{color:var(--mut);font-size:13px}
 .mt-root .sp{flex:1}
 .mt-root .prog{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut)}
@@ -111,8 +110,8 @@
 .mt-root .mav .a:hover{filter:brightness(1.15)}
 .mt-root .mav .out{background:var(--violbg2);border-radius:12px;padding:12px;font-size:14px;line-height:1.55;white-space:pre-wrap;max-height:340px;overflow:auto}
 .mt-root .mav input{background:var(--violbg2);border-color:var(--violline);color:var(--violtx)}
-.mt-root .mavmin{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:5;box-shadow:0 6px 20px rgba(0,0,0,.4)}
-.mt-root .modal{position:fixed;inset:0;background:rgba(5,10,20,.7);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 16px 16px;overflow:auto}
+.mt-root .mavmin{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:5;box-shadow:var(--shadow-md)}
+.mt-root .modal{position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 16px 16px;overflow:auto}
 .mt-root .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;width:min(640px,100%);display:flex;flex-direction:column;gap:12px}
 .mt-root .empty{padding:40px 16px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
 .mt-root .small{font-size:13px;color:var(--mut)}

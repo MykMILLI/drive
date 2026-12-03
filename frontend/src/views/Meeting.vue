@@ -1,5 +1,5 @@
 <template>
-  <div class="mt-root" :data-t="theme">
+  <div class="mt-root">
     <header-bar showMenu />
 
     <div v-if="loading" class="empty"><div class="spinner"><div class="bounce1"></div><div class="bounce2"></div><div class="bounce3"></div></div></div>
@@ -24,9 +24,6 @@
         </div>
         <div class="seg" role="tablist">
           <button v-for="t in tabs" :key="t.id" :class="{ on: tab === t.id }" role="tab" :aria-selected="tab === t.id" type="button" @click="setTab(t.id)">{{ t.label }}</button>
-        </div>
-        <div class="seg" aria-label="Theme">
-          <button v-for="t in themes" :key="t.id" :class="{ on: theme === t.id }" type="button" @click="setTheme(t.id)">{{ t.label }}</button>
         </div>
         <button class="btn mav" type="button" @click="toggleMav">Mavae</button>
       </div>
@@ -321,8 +318,8 @@ import {
 } from "@/utils/meetingLogic";
 import type { MavaeAsk } from "@/utils/meetingLogic";
 import { mergeFollowUpsIntoProject, projectFromMeeting } from "@/utils/meetingProject";
-import { THEMES, readPref, readTheme, writePref } from "@/utils/meetingPrefs";
-import type { Contact, Meeting, MeetingItem, MeetingPriority, MeetingTheme } from "@/types/meetings";
+import { readPref, writePref } from "@/utils/meetingPrefs";
+import type { Contact, Meeting, MeetingItem, MeetingPriority } from "@/types/meetings";
 import "@/css/meetings.css";
 
 // Where people talk to Mavae. The brief is passed in the address, so Drive never sees her answers.
@@ -348,12 +345,6 @@ const tab = ref<Tab>(tabs.some((x) => x.id === savedTab) ? (savedTab as Tab) : "
 const setTab = (t: Tab) => {
   tab.value = t;
   writePref("mr-tab", t);
-};
-const themes = THEMES;
-const theme = ref<MeetingTheme>(readTheme());
-const setTheme = (t: MeetingTheme) => {
-  theme.value = t;
-  writePref("mr-theme", t);
 };
 const priorities = PRIORITIES;
 const columns = DASH_COLUMNS;

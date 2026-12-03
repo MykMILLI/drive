@@ -1,16 +1,13 @@
 <template>
-  <div class="mt-root" :data-t="theme">
+  <div class="mt-root">
     <header-bar showMenu />
     <div class="wrap">
       <div class="top">
         <div>
           <h1>Meetings</h1>
-          <div class="sub">Set up a meeting and pick a project. Your runner builds itself.</div>
+          <div class="sub">Set up a meeting and pick a project. Your runner builds itself. Saved in {{ auth.user?.username || "your" }} Drive, folder Meetings.</div>
         </div>
         <span class="sp"></span>
-        <div class="seg" aria-label="Theme">
-          <button v-for="t in themes" :key="t.id" :class="{ on: theme === t.id }" type="button" @click="setTheme(t.id)">{{ t.label }}</button>
-        </div>
         <button class="btn mav" type="button" @click="mode = mode === 'notes' ? '' : 'notes'">Organize notes</button>
         <button class="btn" type="button" @click="mode = mode === 'import' ? '' : 'import'">Import</button>
         <button class="btn pri" type="button" @click="mode = mode === 'new' ? '' : 'new'">New meeting</button>
@@ -75,12 +72,12 @@ import { inject, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import HeaderBar from "@/components/header/HeaderBar.vue";
 import NotesOrganizer from "@/components/meetings/NotesOrganizer.vue";
+import { useAuthStore } from "@/stores/auth";
 import { useMeetingsStore } from "@/stores/meetings";
 import { useProjectsStore } from "@/stores/projects";
 import { itemsFromProject, newId, normalizeMeeting, progress } from "@/utils/meetingLogic";
 import { meetingFromOrganized, parseNotes } from "@/utils/notesOrganizer";
-import { THEMES, readTheme, writePref } from "@/utils/meetingPrefs";
-import type { Meeting, MeetingTheme } from "@/types/meetings";
+import type { Meeting } from "@/types/meetings";
 import "@/css/meetings.css";
 
 const $showError = inject<IToastError>("$showError")!;
@@ -88,15 +85,10 @@ const router = useRouter();
 const route = useRoute();
 const store = useMeetingsStore();
 const projects = useProjectsStore();
+const auth = useAuthStore();
 const loading = ref(true);
 const saving = ref(false);
 const mode = ref<"" | "new" | "import" | "notes">(route.query.notes ? "notes" : "");
-const themes = THEMES;
-const theme = ref<MeetingTheme>(readTheme());
-const setTheme = (t: MeetingTheme) => {
-  theme.value = t;
-  writePref("mr-theme", t);
-};
 
 const form = ref({ title: "", date: "", minutes: 30 as number | string, audience: "", projectId: "", paste: "" });
 const json = ref("");

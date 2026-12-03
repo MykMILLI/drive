@@ -9,7 +9,6 @@ export type MeetingSection =
   | "opportunities"
   | "roadmap";
 export type MeetingStatus = "draft" | "running" | "done";
-export type MeetingTheme = "millitop" | "cdm" | "light";
 
 export interface MeetingOption {
   t: string;

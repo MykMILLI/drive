@@ -106,6 +106,10 @@ Without a project you can also paste a list straight into **New meeting**; it us
 
 **Recap recipients are picked every time**, from an address book that remembers everyone you have sent a recap to (most used first). Meetings are JSON files in your Drive under `/Meetings`; the address book is `/Meetings/contacts.json`. Mavae can read them but never delete or overwrite the folder.
 
+### One look
+
+Meetings uses Drive's own colors and follows the theme you pick in Settings, like every other page. There is no separate meetings theme.
+
 ### Links, documents and videos
 
 Projects and meetings can carry web links, documents and videos. Paste a web address, or a file in this Drive by its path (`/Documents/plan.pdf`; it opens in Drive). Drive guesses whether it is a web link, a document or a video from the address, and you can override it. Only http(s) addresses and Drive paths are kept.

@@ -4,7 +4,11 @@ Mavae is the MILLITOP family assistant. She already lives in MILLITOP TV and Hom
 
 ## Linking (once per person)
 
-Each person links Mavae to their own Drive. It uses the same pairing flow as Drive Desktop:
+Each person links Mavae to their own Drive.
+
+**If you sign in with your MILLITOP account (Supabase), there is nothing to do.** The first time you open Mavae in Home Hub or ask her about your Drive, MILLITOP signs in as you with a one-time link, approves her own pairing request, and collects the credential. It is the same flow below with the approve step done for you, and the sign-in session is dropped straight after. If that cannot happen (Drive has no Supabase sign-in, or you use a local Drive account) she falls back to the manual steps. Drive's **Mavae** page shows "Linked" as soon as it works.
+
+Manual steps, which use the same pairing flow as Drive Desktop:
 
 1. In MILLITOP TV or Home Hub, ask Mavae to link your Drive. She starts a pairing request and gives you a link.
 2. The link opens **Settings → Connect** in Drive. Sign in as yourself and check the request says it is from Mavae.

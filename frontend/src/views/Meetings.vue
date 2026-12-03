@@ -11,9 +11,12 @@
         <div class="seg" aria-label="Theme">
           <button v-for="t in themes" :key="t.id" :class="{ on: theme === t.id }" type="button" @click="setTheme(t.id)">{{ t.label }}</button>
         </div>
+        <button class="btn mav" type="button" @click="mode = mode === 'notes' ? '' : 'notes'">Organize notes</button>
         <button class="btn" type="button" @click="mode = mode === 'import' ? '' : 'import'">Import</button>
         <button class="btn pri" type="button" @click="mode = mode === 'new' ? '' : 'new'">New meeting</button>
       </div>
+
+      <notes-organizer v-if="mode === 'notes'" />
 
       <form v-if="mode === 'new'" class="panel ibox" @submit.prevent="create">
         <label class="small">Meeting name
@@ -32,7 +35,7 @@
         </label>
         <label v-if="!form.projectId" class="small">Paste your list (optional)
           <textarea v-model="form.paste" placeholder="Main office > Core switches!&#10;- cutover date&#10;Wi-Fi survey ~"></textarea>
-          <span>Office > Topic. End with ! for High or ~ for Low. Lines starting with - are what you will say.</span>
+          <span>One topic per line, or a heading with bullets under it. End with ! for High or ~ for Low. Lines ending in ? become questions; "TODO: Name to do it by Dec 10" becomes a follow-up. For bigger notes use Organize notes.</span>
         </label>
         <div><button class="btn pri" type="submit" :disabled="saving">Create and open runner</button></div>
       </form>
@@ -69,22 +72,25 @@
 
 <script setup lang="ts">
 import { inject, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import HeaderBar from "@/components/header/HeaderBar.vue";
+import NotesOrganizer from "@/components/meetings/NotesOrganizer.vue";
 import { useMeetingsStore } from "@/stores/meetings";
 import { useProjectsStore } from "@/stores/projects";
-import { itemsFromProject, itemsFromText, newId, normalizeMeeting, progress } from "@/utils/meetingLogic";
+import { itemsFromProject, newId, normalizeMeeting, progress } from "@/utils/meetingLogic";
+import { meetingFromOrganized, parseNotes } from "@/utils/notesOrganizer";
 import { THEMES, readTheme, writePref } from "@/utils/meetingPrefs";
 import type { Meeting, MeetingTheme } from "@/types/meetings";
 import "@/css/meetings.css";
 
 const $showError = inject<IToastError>("$showError")!;
 const router = useRouter();
+const route = useRoute();
 const store = useMeetingsStore();
 const projects = useProjectsStore();
 const loading = ref(true);
 const saving = ref(false);
-const mode = ref<"" | "new" | "import">("");
+const mode = ref<"" | "new" | "import" | "notes">(route.query.notes ? "notes" : "");
 const themes = THEMES;
 const theme = ref<MeetingTheme>(readTheme());
 const setTheme = (t: MeetingTheme) => {
@@ -108,17 +114,20 @@ const create = async () => {
   try {
     const pr = projects.byId(form.value.projectId);
     const now = Date.now();
+    const title = form.value.title.trim() || "Meeting";
+    // The runner is generated here: from the project, or from the pasted list
+    // (questions, roadblocks and follow-ups in it come across, like the mockups).
+    const base = pr ? null : meetingFromOrganized(parseNotes(form.value.paste, "meeting"), store.takenIds, title, now);
     const m: Meeting = {
-      id: newId("m", store.takenIds),
-      title: form.value.title.trim() || "Meeting",
-      date: form.value.date.trim() || new Date().toDateString(),
+      id: base ? base.id : newId("m", store.takenIds),
+      title,
+      date: form.value.date.trim() || (base && base.date) || new Date().toDateString(),
       time: "",
       minutes: Number(form.value.minutes) || 0,
-      audience: form.value.audience.trim(),
+      audience: form.value.audience.trim() || (base ? base.audience : ""),
       projectId: pr ? pr.id : "",
-      // The runner is generated here, from the project (or the pasted list).
-      items: pr ? itemsFromProject(pr) : itemsFromText(form.value.paste),
-      followups: [],
+      items: pr ? itemsFromProject(pr) : base ? base.items : [],
+      followups: base ? base.followups : [],
       recipients: [],
       status: "draft",
       createdAt: now,

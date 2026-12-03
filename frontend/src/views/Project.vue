@@ -24,6 +24,8 @@
           <button class="pb" type="button" @click="openDrawer('project', project.id)">
             📎 {{ project.links.length }} · 💬 {{ project.cm.length }}
           </button>
+          <button class="pb" type="button" :disabled="makingMeeting" @click="makeMeeting">Create meeting</button>
+          <router-link v-if="meetingCount" class="pb" to="/meetings">Meetings · {{ meetingCount }}</router-link>
           <router-link class="pb" :to="folder">Open folder</router-link>
           <button class="pb" :class="{ danger: armDelete }" type="button" @click="deleteProject">
             {{ armDelete ? "Click again to confirm" : "Delete project" }}
@@ -218,6 +220,8 @@ import {
   taskDisplay,
 } from "@/utils/projectLogic";
 import { newTask, uid } from "@/utils/ticketImport";
+import { useMeetingsStore } from "@/stores/meetings";
+import { meetingFromProject } from "@/utils/meetingProject";
 import type { Blocker, Parent, Quad, Task, TaskState } from "@/types/projects";
 import "@/css/projects.css";
 
@@ -444,6 +448,27 @@ function dropOnCard(e: DragEvent, targetId: string) {
   persist();
 }
 
+// A meeting runner built from this project: its in-scope parents are the agenda.
+const meetings = useMeetingsStore();
+const makingMeeting = ref(false);
+const meetingCount = computed(() =>
+  project.value ? meetings.items.filter((x) => x.projectId === project.value!.id).length : 0
+);
+async function makeMeeting() {
+  if (!project.value || makingMeeting.value) return;
+  makingMeeting.value = true;
+  try {
+    await meetings.load();
+    const m = meetingFromProject(project.value, meetings.takenIds);
+    await meetings.add(m);
+    router.push({ path: `/meetings/${m.id}` });
+  } catch (e: any) {
+    $showError(e);
+  } finally {
+    makingMeeting.value = false;
+  }
+}
+
 async function deleteProject() {
   if (!project.value) return;
   if (!armDelete.value) {
@@ -484,5 +509,6 @@ onMounted(async () => {
   // Prime the wiki list so board cards can show their linked pages and the tab
   // can show a count. A failure here must not get in the way of the board.
   if (project.value) wikiStore.load(project.value.id, true).catch(() => undefined);
+  meetings.load().catch(() => undefined);
 });
 </script>

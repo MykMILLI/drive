@@ -3,6 +3,18 @@ import type { Meeting } from "@/types/meetings";
 import type { Project } from "@/types/projects";
 import {
   addContact,
+  addLine,
+  addOption,
+  addQuestion,
+  blankItem,
+  editLine,
+  editOption,
+  editQuestion,
+  removeItem,
+  removeLine,
+  removeOption,
+  removeQuestion,
+  replaceItem,
   addFollowUp,
   buildRecap,
   clearAnswer,
@@ -259,3 +271,54 @@ describe("itemsFromText", () => {
     expect(items[0].lines.map((l) => l.t)).toEqual(["cutover date", "vendor window"]);
   });
 });
+
+describe("editing an item", () => {
+  const base = () => {
+    const it = blankItem("Core switches", "Main", "H", ["one", "two"], 1);
+    it.id = "i1";
+    return it;
+  };
+  it("edits lines", () => {
+    let it = addLine(base(), "  three ");
+    expect(it.lines.map((l) => l.t)).toEqual(["one", "two", "three"]);
+    expect(addLine(it, "   ")).toBe(it);
+    it = editLine(it, 0, "uno");
+    it = removeLine(it, 1);
+    expect(it.lines.map((l) => l.t)).toEqual(["uno", "three"]);
+  });
+  it("builds questions with their options and follow-up flags", () => {
+    let it = addQuestion(base(), "Which vendor?", [{ t: "Ubiquiti", fu: false }, { t: "Cisco", fu: true }]);
+    const qid = it.questions[0].id;
+    it = addOption(it, qid, "Other", true);
+    it = addOption(it, qid, "other", false);
+    expect(it.questions[0].options.map((o) => o.t)).toEqual(["Ubiquiti", "Cisco", "Other"]);
+    it = editOption(it, qid, 0, { fu: true });
+    expect(it.questions[0].options[0].fu).toBe(true);
+    expect(addQuestion(it, " ")).toBe(it);
+    expect(addQuestion(base(), "Ready?").questions[0].options.length).toBeGreaterThan(1);
+  });
+  it("keeps a saved answer when its option is renamed, drops it when removed", () => {
+    let it = addQuestion(base(), "Which?", [{ t: "A", fu: false }, { t: "B", fu: false }]);
+    const qid = it.questions[0].id;
+    it = { ...it, questions: [{ ...it.questions[0], answer: "A" }] };
+    expect(editOption(it, qid, 0, { t: "A2" }).questions[0].answer).toBe("A2");
+    expect(editOption(it, qid, 1, { t: "B2" }).questions[0].answer).toBe("A");
+    expect(removeOption(it, qid, 0).questions[0].answer).toBeNull();
+    expect(removeQuestion(it, qid).questions).toHaveLength(0);
+    expect(editQuestion(it, qid, "Which one?").questions[0].text).toBe("Which one?");
+  });
+  it("removes an item with its follow-ups and renumbers", () => {
+    const a = base();
+    const b = { ...blankItem("Wi-Fi", "", "M", [], 2), id: "i2" };
+    let m: Meeting = { ...meetingWith([a, b]) };
+    m = addFollowUp(m, "i1", { text: "x", owner: "o", due: "" });
+    const r = removeItem(m, "i1");
+    expect(r.items.map((i) => [i.id, i.order])).toEqual([["i2", 1]]);
+    expect(r.followups).toHaveLength(0);
+    expect(replaceItem(m, { ...a, name: "Core" }).items[0].name).toBe("Core");
+  });
+});
+
+function meetingWith(items: any[]): Meeting {
+  return { id: "m", title: "t", date: "", time: "", minutes: 0, audience: "", projectId: "", items, followups: [], recipients: [], status: "draft", createdAt: 1, updatedAt: 1 };
+}

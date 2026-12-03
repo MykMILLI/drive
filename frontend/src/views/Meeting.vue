@@ -70,8 +70,11 @@
                     <span v-if="cur.status" class="chip">{{ cur.status }}</span>
                   </div>
                 </div>
+                <button class="btn" type="button" @click="editing = !editing">{{ editing ? "Close editor" : "Edit" }}</button>
                 <button class="btn" :class="{ pri: !cur.done && !why(cur) }" type="button" :disabled="!cur.done && !!why(cur)" @click="tap(cur.id)">{{ cur.done ? "Reopen" : "Cross off" }}</button>
               </div>
+              <item-editor v-if="editing" :item="cur" @update="changeItem" @remove="dropItem(cur.id)" @done="editing = false" />
+              <template v-if="!editing">
               <div v-if="why(cur) && !cur.done" class="why" :class="{ shake: shaking === cur.id }">{{ why(cur) }}</div>
               <div v-if="cur.roadblock" class="q" style="border-left: 5px solid var(--warn)"><h3>ROADBLOCK</h3><div>{{ cur.roadblock }}</div></div>
 
@@ -115,6 +118,7 @@
                   <button class="btn" type="button" :disabled="!fu.text.trim() || !fu.owner.trim()" @click="addFu(cur.id)">Add</button>
                 </div>
               </div>
+              </template>
             </div>
             <div v-else class="det empty"><h2>Nothing to cover yet</h2><div class="small">Add a point on the left, or pick a project when you create the meeting.</div></div>
           </div>
@@ -202,6 +206,19 @@
                 <span style="flex: 1; min-width: 0"><b>{{ f.text }}</b> <span class="o">· {{ f.owner || "no owner yet" }}</span><span v-if="f.due" class="small"> · by {{ f.due }}</span><span v-if="f.from" class="small"> · {{ f.from }}</span></span>
               </div>
             </div>
+            <div v-if="m.followups.length || m.items.some((i) => i.needsFollowup)" class="panel">
+              <h3 style="margin-bottom: 8px">TURN THEM INTO PROJECT WORK</h3>
+              <div class="small" style="margin-bottom: 8px">Open follow-ups become tasks, grouped under the point they came from. Doing it twice never adds the same task again.</div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+                <button class="btn pri" type="button" :disabled="busy" @click="makeProject">Make a project from these</button>
+                <select v-model="targetProject" aria-label="Existing project">
+                  <option value="">Add to an existing project…</option>
+                  <option v-for="p in projects.items" :key="p.id" :value="p.id">{{ p.name }}</option>
+                </select>
+                <button class="btn" type="button" :disabled="busy || !targetProject" @click="addToProject">Add</button>
+              </div>
+              <div v-if="projectNote" class="small" style="margin-top: 8px" role="status">{{ projectNote }}</div>
+            </div>
             <div class="panel">
               <h3 style="margin-bottom: 8px">WHO GETS THE RECAP</h3>
               <recipient-picker :model-value="m.recipients" :contacts="store.contacts" @update:model-value="setRecipients" @update:contacts="saveBook" />
@@ -239,6 +256,7 @@
 import { computed, inject, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import HeaderBar from "@/components/header/HeaderBar.vue";
+import ItemEditor from "@/components/meetings/ItemEditor.vue";
 import RecipientPicker from "@/components/meetings/RecipientPicker.vue";
 import { useMeetingsStore } from "@/stores/meetings";
 import { useProjectsStore } from "@/stores/projects";
@@ -263,6 +281,8 @@ import {
   otherSections,
   progress,
   removeFollowUp,
+  removeItem,
+  replaceItem,
   rememberContacts,
   saveAnswer,
   setNeedsFollowup,
@@ -273,6 +293,7 @@ import {
   toggleLine,
 } from "@/utils/meetingLogic";
 import type { MavaeAsk } from "@/utils/meetingLogic";
+import { mergeFollowUpsIntoProject, projectFromMeeting } from "@/utils/meetingProject";
 import { THEMES, readPref, readTheme, writePref } from "@/utils/meetingPrefs";
 import type { Contact, Meeting, MeetingItem, MeetingPriority, MeetingSection, MeetingTheme } from "@/types/meetings";
 import "@/css/meetings.css";
@@ -338,7 +359,10 @@ const cur = computed(() => {
   if (!m.value) return undefined;
   return m.value.items.find((i) => i.id === selId.value) || sections.flatMap((s) => inSection(s.id))[0];
 });
-const select = (id: string) => (selId.value = id);
+const select = (id: string) => {
+  selId.value = id;
+  editing.value = false;
+};
 const nextLine = computed(() => (cur.value ? cur.value.lines.findIndex((l) => !l.d) : -1));
 
 const shaking = ref("");
@@ -374,6 +398,57 @@ const addFu = (id: string) => {
 };
 const dropFollowUp = (id: string) => m.value && apply(removeFollowUp(m.value, id));
 const flipFollowUp = (id: string) => m.value && apply(toggleFollowUp(m.value, id));
+
+// ---- edit a point (name, priority, lines, questions and their follow-up flags)
+const editing = ref(false);
+const changeItem = (next: MeetingItem) => m.value && apply(replaceItem(m.value, next));
+const dropItem = (id: string) => {
+  if (!m.value) return;
+  apply(removeItem(m.value, id));
+  selId.value = "";
+  editing.value = false;
+};
+
+// ---- follow-ups into projects
+const busy = ref(false);
+const targetProject = ref("");
+const projectNote = ref("");
+const makeProject = async () => {
+  if (!m.value) return;
+  const p = projectFromMeeting(m.value, projects.takenIds);
+  if (!p) {
+    projectNote.value = "There is nothing open to carry over yet.";
+    return;
+  }
+  busy.value = true;
+  try {
+    await projects.create(p);
+    router.push({ path: `/projects/${p.id}` });
+  } catch (e: any) {
+    $showError(e);
+  } finally {
+    busy.value = false;
+  }
+};
+const addToProject = async () => {
+  const pr = projects.byId(targetProject.value);
+  if (!m.value || !pr) return;
+  const r = mergeFollowUpsIntoProject(pr, m.value);
+  if (!r.added) {
+    projectNote.value = "Those follow-ups are already in that project.";
+    return;
+  }
+  busy.value = true;
+  try {
+    Object.assign(pr, r.project);
+    await projects.persist(pr.id);
+    projectNote.value = `Added ${r.added} task${r.added === 1 ? "" : "s"} to ${pr.name}.`;
+  } catch (e: any) {
+    $showError(e);
+  } finally {
+    busy.value = false;
+  }
+};
 
 const draft = reactive<{ name: string; office: string; priority: MeetingPriority }>({ name: "", office: "", priority: "M" });
 const addItem = () => {

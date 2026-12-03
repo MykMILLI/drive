@@ -631,3 +631,79 @@ export function itemsFromText(text: string): MeetingItem[] {
   }
   return items;
 }
+
+// ---------------------------------------------------------------- editing an item
+
+/** Puts an edited item back in the meeting (same place, same id). */
+export function replaceItem(m: Meeting, next: MeetingItem): Meeting {
+  return { ...m, items: m.items.map((i) => (i.id === next.id ? next : i)) };
+}
+
+/** Takes an item out, with the follow-ups that belonged to it. */
+export function removeItem(m: Meeting, id: string): Meeting {
+  return {
+    ...m,
+    items: m.items.filter((i) => i.id !== id).map((it, n) => ({ ...it, order: n + 1 })),
+    followups: m.followups.filter((f) => f.itemId !== id),
+  };
+}
+
+export function addLine(it: MeetingItem, text: string): MeetingItem {
+  const t = text.trim();
+  return t ? { ...it, lines: [...it.lines, { t, d: false }] } : it;
+}
+
+export function editLine(it: MeetingItem, idx: number, text: string): MeetingItem {
+  return { ...it, lines: it.lines.map((l, i) => (i === idx ? { ...l, t: text } : l)) };
+}
+
+export function removeLine(it: MeetingItem, idx: number): MeetingItem {
+  return { ...it, lines: it.lines.filter((_, i) => i !== idx) };
+}
+
+export function addQuestion(it: MeetingItem, text: string, options?: MeetingOption[]): MeetingItem {
+  const t = text.trim();
+  if (!t) return it;
+  const opts = (options && options.length ? options : DEFAULT_OPTIONS).map((o) => ({ ...o }));
+  const id = newId("q", it.questions.map((q) => q.id));
+  return { ...it, questions: [...it.questions, { id, text: t, options: opts, answer: null }] };
+}
+
+const withQuestion = (it: MeetingItem, qid: string, fn: (q: MeetingItem["questions"][number]) => MeetingItem["questions"][number]) => ({
+  ...it,
+  questions: it.questions.map((q) => (q.id === qid ? fn(q) : q)),
+});
+
+export function editQuestion(it: MeetingItem, qid: string, text: string): MeetingItem {
+  return withQuestion(it, qid, (q) => ({ ...q, text }));
+}
+
+export function removeQuestion(it: MeetingItem, qid: string): MeetingItem {
+  return { ...it, questions: it.questions.filter((q) => q.id !== qid) };
+}
+
+export function addOption(it: MeetingItem, qid: string, text: string, fu = false): MeetingItem {
+  const t = text.trim();
+  if (!t) return it;
+  return withQuestion(it, qid, (q) =>
+    q.options.some((o) => o.t.toLowerCase() === t.toLowerCase()) ? q : { ...q, options: [...q.options, { t, fu }] }
+  );
+}
+
+export function editOption(it: MeetingItem, qid: string, idx: number, patch: Partial<MeetingOption>): MeetingItem {
+  return withQuestion(it, qid, (q) => {
+    const old = q.options[idx];
+    const options = q.options.map((o, i) => (i === idx ? { ...o, ...patch } : o));
+    // A saved answer follows its option when the option is renamed.
+    const answer = old && q.answer === old.t && typeof patch.t === "string" ? patch.t : q.answer;
+    return { ...q, options, answer };
+  });
+}
+
+export function removeOption(it: MeetingItem, qid: string, idx: number): MeetingItem {
+  return withQuestion(it, qid, (q) => {
+    const gone = q.options[idx];
+    const options = q.options.filter((_, i) => i !== idx);
+    return { ...q, options, answer: gone && q.answer === gone.t ? null : q.answer };
+  });
+}

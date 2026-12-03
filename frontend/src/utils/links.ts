@@ -5,7 +5,7 @@
  * so a pasted "javascript:" address can never be stored.
  */
 
-export type LinkKind = "web" | "doc" | "video";
+export type LinkKind = "web" | "doc" | "video" | "email" | "image" | "audio";
 
 export interface AttachedLink {
   id: string;
@@ -21,8 +21,19 @@ const DOC_EXT = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|md|rtf|odt|ods|odp)$/i;
 const VIDEO_HOST = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|loom\.com|twitch\.tv|wistia\.com)$/i;
 const DOC_HOST = /^(docs|drive|sheets|slides)\.google\.com$|(^|\.)(sharepoint\.com|onedrive\.live\.com|dropbox\.com|notion\.so|box\.com)$/i;
 
-export const KIND_LABEL: Record<LinkKind, string> = { web: "Web link", doc: "Document", video: "Video" };
-export const KIND_ICON: Record<LinkKind, string> = { web: "🔗", doc: "📄", video: "🎬" };
+export const KIND_LABEL: Record<LinkKind, string> = {
+  web: "Web link",
+  doc: "Document",
+  video: "Video",
+  email: "Email",
+  image: "Image",
+  audio: "Audio",
+};
+export const KIND_ICON: Record<LinkKind, string> = { web: "🔗", doc: "📄", video: "🎬", email: "✉️", image: "🖼️", audio: "🎧" };
+
+const EMAIL_EXT = /\.(eml|msg)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|heic)$/i;
+const AUDIO_EXT = /\.(mp3|m4a|wav|flac|ogg|aac)$/i;
 
 /** Guess what a link points at from its address. */
 export function linkKind(url: string): LinkKind {
@@ -35,6 +46,9 @@ export function linkKind(url: string): LinkKind {
   } catch (e) {
     /* keep the raw text */
   }
+  if (EMAIL_EXT.test(path)) return "email";
+  if (IMAGE_EXT.test(path)) return "image";
+  if (AUDIO_EXT.test(path)) return "audio";
   if (VIDEO_EXT.test(path) || VIDEO_HOST.test(host)) return "video";
   if (DOC_EXT.test(path) || DOC_HOST.test(host)) return "doc";
   return "web";
@@ -85,6 +99,37 @@ function defaultName(url: string): string {
   }
 }
 
+/** How a Drive file can be shown inside the app. */
+export type ViewKind = "image" | "video" | "audio" | "pdf" | "eml" | "msg" | "text" | "none";
+
+export function viewKind(url: string): ViewKind {
+  if (!url.startsWith("/files/")) return "none";
+  let path = url;
+  try {
+    path = decodeURIComponent(url);
+  } catch (e) {
+    /* keep raw */
+  }
+  if (/\.eml$/i.test(path)) return "eml";
+  if (/\.msg$/i.test(path)) return "msg";
+  if (IMAGE_EXT.test(path)) return "image";
+  if (VIDEO_EXT.test(path) && !/\.m3u8$/i.test(path)) return "video";
+  if (AUDIO_EXT.test(path)) return "audio";
+  if (/\.pdf$/i.test(path)) return "pdf";
+  if (/\.(txt|md|csv|json|log|ini|ya?ml|xml|html?)$/i.test(path)) return "text";
+  return "none";
+}
+
+/** The Drive path (decoded) of a stored /files/... link. */
+export function drivePath(url: string): string {
+  const p = url.replace(/^\/files/, "");
+  try {
+    return decodeURIComponent(p);
+  } catch (e) {
+    return p;
+  }
+}
+
 /** Is this one of this Drive's own files (opened inside the app)? */
 export const isDriveLink = (url: string) => url.startsWith("/files/");
 
@@ -96,7 +141,7 @@ export function normalizeLinks(raw: unknown): AttachedLink[] {
     const url = typeof r?.url === "string" ? r.url : "";
     const ok = isDriveLink(url) || /^https?:\/\//i.test(url);
     if (!ok) return;
-    const kind: LinkKind = r.kind === "doc" || r.kind === "video" || r.kind === "web" ? r.kind : linkKind(url);
+    const kind: LinkKind = (Object.keys(KIND_LABEL) as string[]).includes(r.kind) ? r.kind : linkKind(url);
     out.push({
       id: typeof r.id === "string" && r.id ? r.id : `l${n}`,
       name: (typeof r.name === "string" && r.name.trim()) || defaultName(url),

@@ -60,8 +60,8 @@
                 </div>
               </form>
               <div class="panel" style="margin-top: 10px; display: grid; gap: 8px">
-                <div class="small">Meeting materials: links, documents and videos for the whole meeting</div>
-                <link-list :links="m.links" empty="Nothing attached to the meeting yet." @add="(u, n, k) => apply(addMeetingLink(m!, u, n, k))" @remove="(id) => apply(removeMeetingLink(m!, id))" />
+                <div class="small">Meeting materials: files, emails, documents, videos and links for the whole meeting</div>
+                <attach-panel :links="m.links" :dir="attachDir" empty="Nothing attached to the meeting yet." @add="(u, n, k) => apply(addMeetingLink(m!, u, n, k))" @remove="(id) => apply(removeMeetingLink(m!, id))" />
               </div>
             </div>
 
@@ -79,14 +79,14 @@
                 <button class="btn" type="button" @click="editing = !editing">{{ editing ? "Close editor" : "Edit" }}</button>
                 <button class="btn" :class="{ pri: !cur.done && !why(cur) }" type="button" :disabled="!cur.done && !!why(cur)" @click="tap(cur.id)">{{ cur.done ? "Reopen" : "Cross off" }}</button>
               </div>
-              <item-editor v-if="editing" :item="cur" @update="changeItem" @remove="dropItem(cur.id)" @done="editing = false" @add-link="(u, n, k) => m && apply(addItemLink(m, cur!.id, u, n, k))" @remove-link="(id) => m && apply(removeItemLink(m, cur!.id, id))" />
+              <item-editor v-if="editing" :item="cur" :dir="attachDir" @update="changeItem" @remove="dropItem(cur.id)" @done="editing = false" @add-link="(u, n, k) => m && apply(addItemLink(m, cur!.id, u, n, k))" @remove-link="(id) => m && apply(removeItemLink(m, cur!.id, id))" />
               <template v-if="!editing">
               <div v-if="why(cur) && !cur.done" class="why" :class="{ shake: shaking === cur.id }">{{ why(cur) }}</div>
               <div v-if="cur.roadblock" class="q" style="border-left: 5px solid var(--warn)"><h3>ROADBLOCK</h3><div>{{ cur.roadblock }}</div></div>
 
               <div v-if="cur.links.length || m.links.length" class="q">
                 <h3>MATERIALS</h3>
-                <link-list :links="[...cur.links, ...m.links]" hide-empty :editable="false" />
+                <attach-panel :links="[...cur.links, ...m.links]" :dir="attachDir" hide-empty :editable="false" />
               </div>
 
               <div v-if="cur.lines.length">
@@ -277,7 +277,7 @@ import { computed, inject, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import HeaderBar from "@/components/header/HeaderBar.vue";
 import ItemEditor from "@/components/meetings/ItemEditor.vue";
-import LinkList from "@/components/meetings/LinkList.vue";
+import AttachPanel from "@/components/attach/AttachPanel.vue";
 import RecipientPicker from "@/components/meetings/RecipientPicker.vue";
 import { useMeetingsStore } from "@/stores/meetings";
 import { useProjectsStore } from "@/stores/projects";
@@ -351,6 +351,7 @@ const columns = DASH_COLUMNS;
 const asks = MAVAE_ASKS;
 
 const m = computed(() => store.byId(String(route.params.id)));
+const attachDir = computed(() => `/Meetings/${m.value ? m.value.id : ""}`);
 const project = computed(() => (m.value ? projects.byId(m.value.projectId) : undefined));
 
 const apply = (next: Meeting) => {

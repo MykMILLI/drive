@@ -192,3 +192,5 @@
   .proj-root .wk-side { position: static; max-height: 40vh; }
   .proj-root .wk-edit { grid-template-columns: 1fr; }
 }
+
+.proj-root .drawer.wide { width: min(820px, 100vw); }

@@ -70,8 +70,8 @@
     </div>
 
     <div>
-      <h3 style="margin-bottom: 6px">LINKS, DOCUMENTS AND VIDEOS</h3>
-      <link-list :links="item.links" empty="Nothing attached to this point yet." @add="(u, n, k) => emit('add-link', u, n, k)" @remove="(id) => emit('remove-link', id)" />
+      <h3 style="margin-bottom: 6px">ATTACHMENTS: FILES, EMAILS, DOCUMENTS, VIDEOS AND LINKS</h3>
+      <attach-panel :links="item.links" :dir="dir" empty="Nothing attached to this point yet." @add="(u, n, k) => emit('add-link', u, n, k)" @remove="(id) => emit('remove-link', id)" />
     </div>
 
     <div style="display: flex; gap: 8px; flex-wrap: wrap">
@@ -99,9 +99,9 @@ import {
 } from "@/utils/meetingLogic";
 import type { MeetingItem, MeetingPriority, MeetingSection } from "@/types/meetings";
 import type { LinkKind } from "@/utils/links";
-import LinkList from "./LinkList.vue";
+import AttachPanel from "@/components/attach/AttachPanel.vue";
 
-const props = defineProps<{ item: MeetingItem }>();
+const props = defineProps<{ item: MeetingItem; dir: string }>();
 const emit = defineEmits<{
   (e: "update", item: MeetingItem): void;
   (e: "remove"): void;

@@ -8,7 +8,7 @@ import type {
   MeetingSection,
 } from "@/types/meetings";
 import type { Project, Quad } from "@/types/projects";
-import { mergeLinks, normalizeLinks, parseLink, type AttachedLink, type LinkKind } from "./links";
+import { drivePath, mergeLinks, normalizeLinks, parseLink, type AttachedLink, type LinkKind } from "./links";
 
 export const PRIORITIES: MeetingPriority[] = ["H", "MH", "M", "ML", "L", "U"];
 export const PRIORITY_LABEL: Record<MeetingPriority, string> = {
@@ -753,6 +753,12 @@ export function mavaeBrief(m: Meeting) {
       roadblock: clip(i.roadblock, 200),
       openQuestions: i.questions.filter((q) => !q.answer).map((q) => clip(q.text, 200)).slice(0, 6),
     })),
+    files: [
+      ...m.links.map((l) => ({ name: clip(l.name, 120), kind: l.kind, ...(l.url.startsWith("/files/") ? { path: clip(drivePath(l.url), 240) } : {}) })),
+      ...m.items.flatMap((i) =>
+        i.links.map((l) => ({ point: clip(i.name, 120), name: clip(l.name, 120), kind: l.kind, ...(l.url.startsWith("/files/") ? { path: clip(drivePath(l.url), 240) } : {}) }))
+      ),
+    ].slice(0, 60),
     decisions: m.items
       .flatMap((i) => i.questions.filter((q) => q.answer).map((q) => ({ point: clip(i.name, 120), question: clip(q.text, 160), answer: clip(q.answer || "", 80) })))
       .slice(0, 40),

@@ -80,3 +80,17 @@ func cleanUsername(s string) string {
 	s = dashes.ReplaceAllString(s, "-")
 	return s
 }
+
+// PrivateHome is a person's own folder (UserHomeBasePath/<username>, default /users/<username>),
+// used for everyone who isn't a Drive admin so they never see each other's files.
+func (s *Settings) PrivateHome(username string) (string, error) {
+	name := cleanUsername(strings.ToLower(username))
+	if name == "" || name == "-" || name == "." {
+		return "", errors.New("invalid user for home dir creation")
+	}
+	base := strings.TrimSpace(s.UserHomeBasePath)
+	if base == "" || base == "/" {
+		base = "/users"
+	}
+	return path.Join("/", base, name), nil
+}

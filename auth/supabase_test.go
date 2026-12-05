@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"path/filepath"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -76,6 +78,8 @@ func newSupabaseFixture(t *testing.T) (*SupabaseAuth, *mockUserStore, *settings.
 	t.Cleanup(srvGo.Close)
 	a := &SupabaseAuth{URL: srvGo.URL + "/", AnonKey: "anon", Admins: []string{"admin@example.com"}}
 	store := &mockUserStore{users: map[string]*users.User{}}
+	// Everyone may use Drive unless a test says otherwise (MILLITOP's answer is faked).
+	setAccess(t, func(string) (DriveAccess, error) { return DriveAccess{Known: true, Level: "user"}, nil })
 	stg := &settings.Settings{
 		MinimumPasswordLength: settings.DefaultMinimumPasswordLength,
 		Defaults: settings.UserDefaults{
@@ -196,5 +200,69 @@ func TestSupabaseDomainRefusalSaysWhy(t *testing.T) {
 	var se *SignInError
 	if !errors.As(err, &se) || !strings.Contains(se.Reason, "domain") {
 		t.Fatalf("expected a domain reason, got %v", err)
+	}
+}
+
+func setAccess(t *testing.T, f func(email string) (DriveAccess, error)) {
+	t.Helper()
+	prev := AccessChecker
+	AccessChecker = func(_ context.Context, email string) (DriveAccess, error) { return f(email) }
+	t.Cleanup(func() { AccessChecker = prev })
+}
+
+func TestSupabaseDriveAccessComesFromMillitop(t *testing.T) {
+	a, store, stg, srv := newSupabaseFixture(t)
+	levels := map[string]string{"alice@example.com": "user", "oauth@example.com": ""}
+	down := false
+	setAccess(t, func(email string) (DriveAccess, error) {
+		if down {
+			return DriveAccess{}, ErrAccessUnavailable
+		}
+		return DriveAccess{Known: true, Level: levels[email]}, nil
+	})
+
+	// Not switched on in MILLITOP: refused, with a reason they can act on.
+	_, err := a.Auth(supabaseReq(`{"accessToken":"good"}`), store, stg, srv)
+	var refusal *SignInError
+	if !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, "isn't switched on") {
+		t.Fatalf("expected a refusal, got %v", err)
+	}
+
+	// Switched on: their own private folder, never the whole Drive (the default scope here is ".").
+	u, err := a.Auth(supabaseReq(`{"username":"alice@example.com","password":"correct-horse"}`), store, stg, srv)
+	if err != nil || u.Scope != "/users/alice@example.com" || u.Perm.Admin {
+		t.Fatalf("expected a private home, got %+v %v", u, err)
+	}
+	if _, statErr := os.Stat(filepath.Join(srv.Root, "users", "alice@example.com")); statErr != nil {
+		t.Fatalf("home folder not created: %v", statErr)
+	}
+
+	// Made a Drive admin in MILLITOP, then back to a regular user.
+	levels["alice@example.com"] = "admin"
+	if u, _ = a.Auth(supabaseReq(`{"username":"alice@example.com","password":"correct-horse"}`), store, stg, srv); !u.Perm.Admin {
+		t.Fatal("expected Drive admin")
+	}
+	levels["alice@example.com"] = "user"
+	if u, _ = a.Auth(supabaseReq(`{"username":"alice@example.com","password":"correct-horse"}`), store, stg, srv); u.Perm.Admin || u.Perm.Execute {
+		t.Fatalf("expected admin to be taken away, got %+v", u.Perm)
+	}
+
+	// Someone who used to see the whole Drive is moved into their own folder.
+	store.users["alice@example.com"].Scope = "/"
+	if u, _ = a.Auth(supabaseReq(`{"username":"alice@example.com","password":"correct-horse"}`), store, stg, srv); u.Scope != "/users/alice@example.com" {
+		t.Fatalf("expected the private folder, got %q", u.Scope)
+	}
+
+	// MILLITOP unreachable: existing users keep their access, new people wait.
+	down = true
+	if _, err := a.Auth(supabaseReq(`{"username":"alice@example.com","password":"correct-horse"}`), store, stg, srv); err != nil {
+		t.Fatalf("existing user locked out while MILLITOP was down: %v", err)
+	}
+	if _, err := a.Auth(supabaseReq(`{"username":"bob@example.com","password":"correct-horse"}`), store, stg, srv); !errors.As(err, &refusal) {
+		t.Fatalf("expected new users to wait while access can't be checked, got %v", err)
+	}
+	// The owner (admin list) is never locked out.
+	if u, err := a.Auth(supabaseReq(`{"username":"admin@example.com","password":"correct-horse"}`), store, stg, srv); err != nil || !u.Perm.Admin {
+		t.Fatalf("owner locked out: %+v %v", u, err)
 	}
 }

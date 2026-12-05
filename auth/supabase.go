@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -396,21 +397,73 @@ func (a *SupabaseAuth) provision(sb *SupabaseUser, usr users.Store, stg *setting
 	}
 
 	user, err := usr.Get(srv.Root, srv.FollowExternalSymlinks, email)
-	if errors.Is(err, fberrors.ErrNotExist) {
-		return a.createUser(usr, stg, srv, email, a.isAdmin(sb))
-	}
-	if err != nil {
+	exists := err == nil
+	if err != nil && !errors.Is(err, fberrors.ErrNotExist) {
 		return nil, err
 	}
 
-	// Promote users that were added to the admin list after provisioning.
-	if a.isAdmin(sb) && !user.Perm.Admin {
-		user.Perm.Admin = true
-		if err := usr.Update(user, "Perm"); err != nil {
+	// MILLITOP decides who may use Drive (tvadmin > App access). Addresses on the admin list
+	// (the owner) always get in, so Drive can never lock its owner out.
+	listed := a.isAdmin(sb)
+	access, aerr := AccessChecker(context.Background(), email)
+	switch {
+	case aerr == nil && access.Level == "" && !listed:
+		log.Printf("drive: %s signed in but Drive is not switched on for them in MILLITOP", email)
+		return nil, &SignInError{Reason: "Drive isn't switched on for your account. Ask your household admin to turn it on in MILLITOP."}
+	case aerr != nil && !exists && !listed:
+		log.Printf("drive: could not check Drive access for new user %s: %v", email, aerr)
+		return nil, &SignInError{Reason: "Drive can't check your access right now. Please try again in a minute."}
+	case aerr != nil:
+		// MILLITOP is unreachable: people who already use Drive keep what they had.
+		log.Printf("drive: could not check Drive access for %s (keeping their current access): %v", email, aerr)
+	}
+
+	admin := listed || access.Level == "admin"
+	if aerr != nil && exists && !listed {
+		admin = user.Perm.Admin
+	}
+	if !exists {
+		return a.createUser(usr, stg, srv, email, admin)
+	}
+
+	changed := []string{}
+	if user.Perm.Admin != admin {
+		user.Perm.Admin = admin
+		if !admin {
+			user.Perm.Execute = false
+			user.Commands = []string{}
+		}
+		changed = append(changed, "Perm", "Commands")
+	}
+	// Only Drive admins see all of Drive; everyone else works in their own folder.
+	if !admin && wholeDrive(user.Scope) {
+		home, herr := privateHome(stg, srv, email)
+		if herr != nil {
+			return nil, herr
+		}
+		user.Scope = home
+		changed = append(changed, "Scope")
+	}
+	if len(changed) > 0 {
+		if err := usr.Update(user, changed...); err != nil {
 			return nil, err
 		}
 	}
 	return user, nil
+}
+
+// wholeDrive reports whether a scope is the whole of Drive's storage.
+func wholeDrive(scope string) bool {
+	s := strings.Trim(strings.TrimSpace(scope), "/")
+	return s == "" || s == "."
+}
+
+func privateHome(stg *settings.Settings, srv *settings.Server, email string) (string, error) {
+	home, err := stg.PrivateHome(email)
+	if err != nil {
+		return "", err
+	}
+	return stg.MakeUserDir(email, home, srv.Root)
 }
 
 func (a *SupabaseAuth) createUser(usr users.Store, setting *settings.Settings, srv *settings.Server, username string, admin bool) (*users.User, error) {
@@ -432,22 +485,30 @@ func (a *SupabaseAuth) createUser(usr users.Store, setting *settings.Settings, s
 	}
 	setting.Defaults.Apply(user)
 	user.Perm.Admin = admin
-	if !admin {
-		user.Perm.Execute = false
-		user.Commands = []string{}
+	if admin {
+		derivedScope, err := setting.CreateUserHome(user, srv.Root, false)
+		if err != nil {
+			return nil, err
+		}
+		if err := usr.SaveProvisioned(user, derivedScope); err != nil {
+			return nil, err
+		}
+		return user, nil
 	}
 
-	derivedScope, err := setting.CreateUserHome(user, srv.Root, false)
+	user.Perm.Execute = false
+	user.Commands = []string{}
+	// Everyone who isn't a Drive admin gets a private folder of their own, never the whole Drive.
+	home, err := privateHome(setting, srv, username)
 	if err != nil {
 		return nil, err
 	}
-
-	if err := usr.SaveProvisioned(user, derivedScope); err != nil {
+	user.Scope = home
+	if err := usr.SaveProvisioned(user, true); err != nil {
 		return nil, err
 	}
 	return user, nil
 }
-
 // LoginPage tells that Supabase auth requires a login page.
 func (a *SupabaseAuth) LoginPage() bool {
 	return true

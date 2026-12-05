@@ -35,6 +35,61 @@ export interface StudyLessonRow {
   objectives: string[];
   status: string;
   pace: string;
+  standards?: string[];
+  has_plan?: boolean;
+}
+export interface StudyBuild {
+  state: "lessons" | "plans" | "done" | "failed";
+  lessons_planned: number;
+  lessons_written: number;
+  plans_ready: number;
+  error?: string;
+}
+/** Asked before planning an adult's class: college-style or professional. */
+export interface StudyFrameworkAsk {
+  ask: "framework";
+  question: string;
+  options: {
+    value: "college" | "professional";
+    label: string;
+    detail: string;
+  }[];
+}
+/** A lesson whose plan is still being written; check back after retry_after seconds. */
+export interface StudyPreparing {
+  preparing: true;
+  retry_after: number;
+  message: string;
+  lesson: { id: string; position: number; title: string };
+}
+export interface StudyPlan {
+  standards: { code: string; text: string }[];
+  objectives: string[];
+  minutes: number;
+  materials: string[];
+  sequence: { phase: string; minutes: number; activity: string }[];
+  differentiation: { iep: string[]; ell: string[]; extension: string[] };
+  formative: { check: string; when: string }[];
+  summative: {
+    task: string;
+    rubric: {
+      criterion: string;
+      exemplary: string;
+      proficient: string;
+      developing: string;
+      beginning: string;
+    }[];
+  };
+  evidence: { objective: string; evidence: string }[];
+  teaching_notes: string;
+  sources: { id: string; title: string; url?: string; cite?: string }[];
+}
+export interface StudyPlanReply {
+  lesson: { id: string; position: number; title: string };
+  course: { id: string; title: string };
+  plan: StudyPlan;
+  plan_text: string;
+  saved?: string;
 }
 export interface StudyAssignment {
   id: string;
@@ -49,6 +104,7 @@ export interface StudyCourse {
     students: { student_email: string; student_name?: string }[];
   };
   syllabus_text: string;
+  build?: StudyBuild;
   lessons: StudyLessonRow[];
   assignments: StudyAssignment[];
   quizzes: {
@@ -60,7 +116,13 @@ export interface StudyCourse {
   saved?: string;
 }
 export interface StudyLesson {
-  lesson: { id: string; position: number; title: string; objectives: string[] };
+  lesson: {
+    id: string;
+    position: number;
+    title: string;
+    objectives: string[];
+    standards?: { code: string; text: string }[];
+  };
   pace: string;
   content: {
     hook: string;
@@ -68,6 +130,7 @@ export interface StudyLesson {
     activity?: string;
     summary?: string;
     check: StudyQuestion[];
+    sources?: StudyPlan["sources"];
   };
   saved?: string;
 }
@@ -117,7 +180,8 @@ async function call<T>(
     const res = await fetchURL("/api/study", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, args, copy }),
+      // v 2: this page understands "choose a framework" and "lesson plan being written" replies.
+      body: JSON.stringify({ action, args: { ...args, v: 2 }, copy }),
     });
     return (await res.json()) as T;
   } catch (e) {
@@ -146,11 +210,19 @@ export const study = {
     materialId?: string;
     level?: string;
     goals?: string;
-    weeks?: number;
-  }) => call<StudyCourse>("course.create", args),
+    framework?: "college" | "professional";
+  }) => call<StudyCourse | StudyFrameworkAsk>("course.create", args),
   course: (courseId: string) => call<StudyCourse>("course.get", { courseId }),
+  rebuild: (courseId: string) =>
+    call<StudyCourse>("course.rebuild", { courseId }),
   startLesson: (lessonId: string) =>
-    call<StudyLesson>("lesson.start", { lessonId }),
+    call<StudyLesson | StudyPreparing>("lesson.start", { lessonId }),
+  lessonPlan: (lessonId: string, course: string) =>
+    call<StudyPlanReply | StudyPreparing>(
+      "lesson.plan",
+      { lessonId },
+      { course }
+    ),
   askLesson: (lessonId: string, question: string) =>
     call<{ answer: string }>("lesson.ask", { lessonId, question }),
   checkLesson: (lessonId: string, answers: Record<string, string>) =>

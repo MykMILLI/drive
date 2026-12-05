@@ -35,8 +35,9 @@ const studyRoot = "/Study"
 
 // Actions MILLITOP knows, and how long each may take (anything that writes with the model is slow).
 var studyActions = map[string]time.Duration{
-	"library": 30 * time.Second, "book.add_text": 2 * time.Minute, "course.create": 5 * time.Minute,
-	"course.get": 30 * time.Second, "course.enrol": 30 * time.Second, "lesson.start": 5 * time.Minute,
+	"library": 30 * time.Second, "book.add_text": 2 * time.Minute, "course.create": 8 * time.Minute,
+	"course.get": 30 * time.Second, "course.rebuild": 30 * time.Second, "lesson.plan": 6 * time.Minute,
+	"course.enrol": 30 * time.Second, "lesson.start": 8 * time.Minute,
 	"lesson.ask": 3 * time.Minute, "lesson.check": 3 * time.Minute, "quiz.create": 5 * time.Minute,
 	"quiz.get": 30 * time.Second, "quiz.submit": 3 * time.Minute, "assignment.create": 3 * time.Minute,
 	"assignment.submit": 4 * time.Minute, "grades": 30 * time.Second, "report.card": 4 * time.Minute,
@@ -292,6 +293,14 @@ func studySaveCopy(fs afero.Fs, allowed func(string) bool, action string, reply 
 			}
 		}
 		text = b.String()
+	case "lesson.plan":
+		c, l := obj(reply, "course"), obj(reply, "lesson")
+		if c == nil || l == nil || str(reply, "plan_text") == "" {
+			return ""
+		}
+		pos, _ := l["position"].(float64)
+		p = path.Join(courseDir(str(c, "title")), "Lesson plans", fmt.Sprintf("%02d %s.md", int(pos)+1, mavaeStem(str(l, "title"))))
+		text = str(reply, "plan_text") + "\n"
 	case "assignment.submit":
 		s := obj(reply, "submission")
 		fb := obj(s, "feedback")

@@ -53,15 +53,6 @@
                 maxlength="80"
                 placeholder="3rd grade, high school, adult..."
             /></label>
-            <label
-              >Weeks
-              <input
-                v-model.number="form.weeks"
-                class="input"
-                type="number"
-                min="1"
-                max="20"
-            /></label>
             <label>
               From a book
               <select v-model="form.materialId" class="input">
@@ -72,6 +63,12 @@
               </select>
             </label>
           </div>
+          <p class="study-muted">
+            Mavae sizes the class from what you give her: a bigger book or
+            subject means more (and longer) lessons. K-12 classes follow Ohio's
+            Learning Standards; adult classes are set up like a college or a
+            professional course.
+          </p>
           <label
             >Goals (optional)
             <textarea
@@ -85,14 +82,28 @@
             type="button"
             class="button"
             :disabled="busy || (!form.subject && !form.materialId)"
-            @click="createCourse"
+            @click="createCourse()"
           >
             {{
               busyLabel === "plan"
-                ? "Mavae is planning the class..."
+                ? "Mavae is planning the class (about a minute)..."
                 : "Plan the class"
             }}
           </button>
+          <div v-if="frameworkAsk" class="study-choice" role="group">
+            <strong>{{ frameworkAsk.question }}</strong>
+            <button
+              v-for="o in frameworkAsk.options"
+              :key="o.value"
+              type="button"
+              class="study-item"
+              :disabled="busy"
+              @click="createCourse(o.value)"
+            >
+              <strong>{{ o.label }}</strong>
+              <small>{{ o.detail }}</small>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -134,6 +145,35 @@
           </div>
           <div class="card-content">
             <p>{{ course.course.description }}</p>
+            <p
+              v-if="course.build && course.build.state !== 'done'"
+              class="study-build"
+              role="status"
+            >
+              <template v-if="course.build.state === 'failed'">
+                Mavae stopped while writing this class ({{
+                  course.build.error
+                }}).
+                <button
+                  type="button"
+                  class="button button--flat"
+                  :disabled="busy"
+                  @click="rebuild"
+                >
+                  Try again
+                </button>
+              </template>
+              <template v-else-if="course.build.state === 'lessons'">
+                Mavae is writing the lessons:
+                {{ course.build.lessons_written }} of
+                {{ course.build.lessons_planned }} so far.
+              </template>
+              <template v-else>
+                Mavae is writing lesson plans: {{ course.build.plans_ready }} of
+                {{ course.build.lessons_written }} ready. Open any lesson and
+                she writes that one next.
+              </template>
+            </p>
             <div class="study-tabs">
               <button
                 v-for="p in panes"
@@ -158,31 +198,173 @@
         </div>
 
         <!-- lessons -->
-        <div v-if="pane === 'lessons' && !lesson" class="card">
+        <div v-if="pane === 'lessons' && !lesson && !plan" class="card">
           <div class="card-title"><h3>Lessons</h3></div>
           <div class="card-content">
             <ul class="study-list">
-              <li v-for="l in course.lessons" :key="l.id">
+              <li
+                v-for="l in course.lessons"
+                :key="l.id"
+                class="study-lesson-row"
+              >
                 <button
                   type="button"
                   class="study-item"
                   :disabled="busy"
                   @click="startLesson(l.id)"
                 >
-                  <strong>{{ l.position }}. {{ l.title }}</strong>
-                  <small>{{ l.unit }} · {{ statusLabel(l.status) }}</small>
+                  <strong>{{ l.position + 1 }}. {{ l.title }}</strong>
+                  <small>{{
+                    [
+                      l.unit,
+                      statusLabel(l.status),
+                      l.standards?.length ? l.standards.join(", ") : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  }}</small>
+                </button>
+                <button
+                  type="button"
+                  class="button button--flat"
+                  :disabled="busy"
+                  :title="
+                    l.has_plan
+                      ? 'Open the lesson plan'
+                      : 'Not written yet: Mavae writes it next if you open it'
+                  "
+                  @click="openPlan(l.id)"
+                >
+                  Lesson plan{{ l.has_plan ? "" : " (not yet)" }}
                 </button>
               </li>
             </ul>
-            <p v-if="busyLabel === 'lesson'" role="status">
-              Mavae is preparing your lesson...
-            </p>
+            <p v-if="waiting" role="status">{{ waiting }}</p>
+          </div>
+        </div>
+
+        <!-- lesson plan -->
+        <div v-if="pane === 'lessons' && plan" class="card">
+          <div class="card-title study-title">
+            <h3>
+              Lesson plan {{ plan.lesson.position + 1 }}:
+              {{ plan.lesson.title }}
+            </h3>
+            <button
+              type="button"
+              class="button button--flat"
+              @click="plan = null"
+            >
+              All lessons
+            </button>
+          </div>
+          <div class="card-content study-lesson">
+            <p class="study-muted">{{ plan.plan.minutes }} minutes</p>
+            <h4>1. Standards addressed</h4>
+            <ul>
+              <li v-for="s in plan.plan.standards" :key="s.code">
+                <strong>{{ s.code }}</strong> {{ s.text }}
+              </li>
+              <li v-if="!plan.plan.standards.length">
+                None catalogued for this lesson.
+              </li>
+            </ul>
+            <h4>2. Objectives</h4>
+            <ul>
+              <li v-for="(o, i) in plan.plan.objectives" :key="i">{{ o }}</li>
+            </ul>
+            <h4>3. Materials and instruction sequence</h4>
+            <ul>
+              <li v-for="(m, i) in plan.plan.materials" :key="i">{{ m }}</li>
+            </ul>
+            <table class="study-table">
+              <tr>
+                <th>Phase</th>
+                <th>Minutes</th>
+                <th>Activity</th>
+              </tr>
+              <tr v-for="(s, i) in plan.plan.sequence" :key="i">
+                <td>{{ s.phase }}</td>
+                <td>{{ s.minutes }}</td>
+                <td>{{ s.activity }}</td>
+              </tr>
+            </table>
+            <h4>4. Differentiation and accommodations</h4>
+            <p><strong>IEP</strong></p>
+            <ul>
+              <li v-for="(x, i) in plan.plan.differentiation.iep" :key="i">
+                {{ x }}
+              </li>
+            </ul>
+            <p><strong>English learners</strong></p>
+            <ul>
+              <li v-for="(x, i) in plan.plan.differentiation.ell" :key="i">
+                {{ x }}
+              </li>
+            </ul>
+            <p><strong>Extension</strong></p>
+            <ul>
+              <li
+                v-for="(x, i) in plan.plan.differentiation.extension"
+                :key="i"
+              >
+                {{ x }}
+              </li>
+            </ul>
+            <h4>5. Assessment</h4>
+            <p><strong>Formative</strong></p>
+            <ul>
+              <li v-for="(f, i) in plan.plan.formative" :key="i">
+                {{ f.check }} ({{ f.when }})
+              </li>
+            </ul>
+            <p><strong>Summative:</strong> {{ plan.plan.summative.task }}</p>
+            <table class="study-table">
+              <tr>
+                <th>Criterion</th>
+                <th>Exemplary</th>
+                <th>Proficient</th>
+                <th>Developing</th>
+                <th>Beginning</th>
+              </tr>
+              <tr v-for="(r, i) in plan.plan.summative.rubric" :key="i">
+                <td>{{ r.criterion }}</td>
+                <td>{{ r.exemplary }}</td>
+                <td>{{ r.proficient }}</td>
+                <td>{{ r.developing }}</td>
+                <td>{{ r.beginning }}</td>
+              </tr>
+            </table>
+            <h4>6. Evidence of mastery</h4>
+            <ul>
+              <li v-for="(e, i) in plan.plan.evidence" :key="i">
+                <strong>{{ e.objective }}:</strong> {{ e.evidence }}
+              </li>
+            </ul>
+            <h4>7. Teaching notes</h4>
+            <p class="study-notes">{{ plan.plan.teaching_notes }}</p>
+            <p><strong>Sources</strong></p>
+            <ul>
+              <li v-for="s in plan.plan.sources" :key="s.id">
+                [{{ s.id }}] {{ s.cite ?? s.title }}
+                <a
+                  v-if="s.url"
+                  :href="s.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >{{ s.url }}</a
+                >
+              </li>
+              <li v-if="!plan.plan.sources.length">
+                None: general knowledge only. Check before teaching.
+              </li>
+            </ul>
           </div>
         </div>
         <div v-if="pane === 'lessons' && lesson" class="card">
           <div class="card-title study-title">
             <h3>
-              Lesson {{ lesson.lesson.position }}: {{ lesson.lesson.title }}
+              Lesson {{ lesson.lesson.position + 1 }}: {{ lesson.lesson.title }}
             </h3>
             <button
               type="button"
@@ -196,6 +378,16 @@
             </button>
           </div>
           <div class="card-content study-lesson">
+            <p v-if="lesson.lesson.standards?.length" class="study-muted">
+              Standards:
+              <span
+                v-for="s in lesson.lesson.standards"
+                :key="s.code"
+                :title="s.text"
+              >
+                {{ s.code }}</span
+              >
+            </p>
             <p class="study-lead">{{ lesson.content.hook }}</p>
             <template v-for="(s, i) in lesson.content.sections" :key="i">
               <h4>{{ s.heading }}</h4>
@@ -210,6 +402,21 @@
               ><h4>Remember</h4>
               <p>{{ lesson.content.summary }}</p></template
             >
+            <template v-if="lesson.content.sources?.length">
+              <h4>Sources</h4>
+              <ul>
+                <li v-for="s in lesson.content.sources" :key="s.id">
+                  [{{ s.id }}] {{ s.cite ?? s.title }}
+                  <a
+                    v-if="s.url"
+                    :href="s.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >{{ s.url }}</a
+                  >
+                </li>
+              </ul>
+            </template>
 
             <h4>Ask Mavae about this lesson</h4>
             <div class="study-row">
@@ -575,7 +782,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import StudyQuestions from "@/components/study/StudyQuestions.vue";
 import {
   study,
@@ -583,7 +790,10 @@ import {
   type StudyBook,
   type StudyChecked,
   type StudyCourse,
+  type StudyFrameworkAsk,
   type StudyGraded,
+  type StudyPlanReply,
+  type StudyPreparing,
   type StudyLesson,
   type StudyLibrary,
   type StudyQuestion,
@@ -620,10 +830,14 @@ const graded = reactive<Record<string, StudyGraded>>({});
 const form = reactive({
   subject: "",
   level: "",
-  weeks: 4,
   materialId: "",
   goals: "",
 });
+const frameworkAsk = ref<StudyFrameworkAsk | null>(null);
+const plan = ref<StudyPlanReply | null>(null);
+const waiting = ref("");
+let buildTimer: ReturnType<typeof setTimeout> | undefined;
+let waitToken = 0;
 const question = ref("");
 const assignmentRequest = ref("");
 const audience = ref<"kids" | "adults">("adults");
@@ -669,39 +883,108 @@ async function loadLibrary() {
   }
 }
 
-async function createCourse() {
+async function createCourse(framework?: "college" | "professional") {
   const made = await run("plan", () =>
     study.createCourse({
       subject: form.subject || undefined,
       materialId: form.materialId || undefined,
       level: form.level || undefined,
       goals: form.goals || undefined,
-      weeks: form.weeks || 4,
+      framework,
     })
   );
+  if (made && "ask" in made) {
+    frameworkAsk.value = made;
+    return;
+  }
   if (made) {
     form.subject = form.goals = "";
-    course.value = made;
+    frameworkAsk.value = null;
+    showCourse(made);
     pane.value = "syllabus";
     void loadLibrary();
   }
 }
 
+/** Shows a class; while Mavae is still writing it, refreshes every 20 seconds. */
+function showCourse(found: StudyCourse) {
+  course.value = found;
+  clearTimeout(buildTimer);
+  const state = found.build?.state;
+  if (state === "lessons" || state === "plans") {
+    const id = found.course.id;
+    buildTimer = setTimeout(async () => {
+      const fresh = await study.course(id).catch(() => null);
+      if (fresh && course.value?.course.id === id) showCourse(fresh);
+    }, 20000);
+  }
+}
+
+async function rebuild() {
+  if (!course.value) return;
+  const fresh = await run("rebuild", () =>
+    study.rebuild(course.value!.course.id)
+  );
+  if (fresh) showCourse(fresh);
+}
+
 async function openCourse(id: string) {
   const found = await run("open", () => study.course(id));
   if (found) {
-    course.value = found;
+    showCourse(found);
     pane.value = "syllabus";
   }
 }
 
 function closeCourse() {
+  clearTimeout(buildTimer);
+  waitToken++;
+  waiting.value = "";
   course.value =
     lesson.value =
     quiz.value =
     checked.value =
     grades.value =
+    plan.value =
       null;
+}
+
+/**
+ * Asks until Mavae has written the lesson plan (she writes the one you open
+ * first), showing her message meanwhile. Undefined if cancelled or failed.
+ */
+async function untilReady<T extends object>(
+  label: string,
+  ask: () => Promise<T | StudyPreparing>
+): Promise<T | undefined> {
+  const token = ++waitToken;
+  for (let i = 0; i < 40; i++) {
+    const reply = await run(label, ask);
+    if (!reply || token !== waitToken) return undefined;
+    if (!("preparing" in reply)) {
+      waiting.value = "";
+      return reply;
+    }
+    waiting.value = reply.message;
+    await new Promise((r) =>
+      setTimeout(r, Math.max(5, reply.retry_after) * 1000)
+    );
+    if (token !== waitToken) return undefined;
+  }
+  waiting.value = "";
+  error.value =
+    "Mavae is taking longer than usual. Try this lesson again in a few minutes.";
+  return undefined;
+}
+
+async function openPlan(id: string) {
+  const found = await untilReady("plan", () =>
+    study.lessonPlan(id, course.value?.course.title ?? "")
+  );
+  if (found) {
+    plan.value = found;
+    lesson.value = null;
+  }
 }
 
 async function openPane(id: (typeof panes)[number]["id"]) {
@@ -716,8 +999,9 @@ async function openPane(id: (typeof panes)[number]["id"]) {
 }
 
 async function startLesson(id: string) {
-  const started = await run("lesson", () => study.startLesson(id));
+  const started = await untilReady("lesson", () => study.startLesson(id));
   if (started) {
+    plan.value = null;
     lesson.value = started;
     responses.value = {};
     answers.value = [];
@@ -892,6 +1176,10 @@ function day(value: string): string {
 }
 
 onMounted(loadLibrary);
+onBeforeUnmount(() => {
+  clearTimeout(buildTimer);
+  waitToken++;
+});
 </script>
 
 <style scoped>
@@ -977,5 +1265,38 @@ onMounted(loadLibrary);
 }
 .study-file {
   cursor: pointer;
+}
+.study-choice {
+  display: grid;
+  gap: 0.5em;
+  margin-top: 1em;
+}
+.study-build {
+  padding: 0.6em 0.8em;
+  border-radius: 6px;
+  background: var(--surfaceSecondary, rgba(127, 127, 127, 0.12));
+}
+.study-lesson-row {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+}
+.study-lesson-row .study-item {
+  flex: 1;
+}
+.study-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5em 0 1em;
+}
+.study-table th,
+.study-table td {
+  border: 1px solid var(--divider, rgba(127, 127, 127, 0.3));
+  padding: 0.4em 0.5em;
+  text-align: left;
+  vertical-align: top;
+}
+.study-notes {
+  white-space: pre-wrap;
 }
 </style>

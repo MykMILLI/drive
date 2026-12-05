@@ -1,10 +1,35 @@
 import path from "node:path";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import VueI18nPlugin from "@intlify/unplugin-vue-i18n/vite";
 import legacy from "@vitejs/plugin-legacy";
 import { compression } from "vite-plugin-compression2";
 
+// Python for Study labs runs in the browser: Drive serves Pyodide itself (no CDN), under static/pyodide/.
+const pyodideFiles = [
+  "pyodide.js",
+  "pyodide.asm.js",
+  "pyodide.asm.wasm",
+  "python_stdlib.zip",
+  "pyodide-lock.json",
+];
+const copyPyodide = {
+  name: "copy-pyodide",
+  apply: "build" as const,
+  writeBundle(options: { dir?: string }) {
+    const out = path.join(
+      options.dir ?? path.resolve(__dirname, "dist"),
+      "pyodide"
+    );
+    mkdirSync(out, { recursive: true });
+    for (const f of pyodideFiles)
+      copyFileSync(
+        path.resolve(__dirname, "node_modules/pyodide", f),
+        path.join(out, f)
+      );
+  },
+};
 const plugins = [
   vue(),
   VueI18nPlugin({
@@ -15,6 +40,7 @@ const plugins = [
     targets: ["defaults"],
   }),
   compression({ include: /\.js$/, deleteOriginalAssets: false }),
+  copyPyodide,
 ];
 
 const resolve = {

@@ -37,6 +37,83 @@ export interface StudyLessonRow {
   pace: string;
   standards?: string[];
   has_plan?: boolean;
+  has_slides?: boolean;
+}
+/** When the class meets: days (mon..sun), a time (HH:MM) in a time zone; attendance can be turned off. */
+export interface StudySchedule {
+  days: string[];
+  time: string | null;
+  tz: string;
+  attendance: boolean;
+}
+export interface StudyNextClass {
+  lesson: { id: string; position: number; title: string } | null;
+  at: string | null;
+  /** Set while today's class is on (it began at this time). */
+  started: string | null;
+  schedule: StudySchedule | null;
+  complete: boolean;
+}
+export interface StudySlide {
+  id: string;
+  kind: "teach" | "example" | "lab" | "check" | "summary";
+  title: string;
+  board: string;
+  say: string;
+  minutes: number;
+  lab?: {
+    language: "python" | "text";
+    instructions: string;
+    starter: string;
+    hints?: string[];
+  };
+  check?: { question: string };
+}
+/** A live class: Mavae's greeting (knowing the time), her slides and the exit ticket. */
+export interface StudyClass {
+  session: {
+    id: string;
+    scheduled_for: string | null;
+    late_minutes: number | null;
+    attendance: boolean;
+    resumed: boolean;
+    started_at: string;
+  };
+  greeting: string;
+  course: { id: string; title: string };
+  lesson: {
+    id: string;
+    position: number;
+    title: string;
+    objectives: string[];
+    standards: { code: string; text: string }[];
+  };
+  minutes: number;
+  technical: boolean;
+  slides: StudySlide[];
+  exit_ticket: StudyQuestion[];
+  position: number;
+  lessons_total: number;
+}
+export interface StudyLabResult {
+  passed: boolean;
+  feedback: string;
+  hint?: string;
+  attempt: number;
+  show_hint: string | null;
+}
+export interface StudyAttendance {
+  classes: number;
+  on_time: number;
+  late: number;
+  minutes_late: number;
+  sessions: {
+    lesson: string;
+    scheduled_for: string | null;
+    started_at: string;
+    late_minutes: number | null;
+    status: string;
+  }[];
 }
 export interface StudyBuild {
   state: "planning" | "lessons" | "plans" | "done" | "failed";
@@ -105,6 +182,7 @@ export interface StudyCourse {
   };
   syllabus_text: string;
   build?: StudyBuild;
+  next_class?: StudyNextClass;
   lessons: StudyLessonRow[];
   assignments: StudyAssignment[];
   quizzes: {
@@ -144,7 +222,7 @@ export interface StudyChecked {
   score: number;
   results: StudyResult[];
   status?: string;
-  next?: { lessonId?: string; say: string };
+  next?: { action?: string; lessonId?: string; title?: string; say: string };
 }
 export interface StudyGraded {
   submission: {
@@ -284,7 +362,47 @@ export const study = {
         body: StudyReportCard["report_card"];
         created_at: string;
       }[];
+      attendance: StudyAttendance | null;
     }>("grades", { courseId }),
+  schedule: (courseId: string, schedule: StudySchedule) =>
+    call<StudyCourse>("course.schedule", { courseId, ...schedule }),
+  startClass: (lessonId: string) =>
+    call<StudyClass | StudyPreparing>("class.start", { lessonId }),
+  askClass: (
+    sessionId: string,
+    slide: number,
+    question: string,
+    history: { role: "student" | "assistant"; text: string }[]
+  ) =>
+    call<{ answer: string }>("class.ask", {
+      sessionId,
+      slide,
+      question,
+      history,
+    }),
+  labClass: (
+    sessionId: string,
+    slide: number,
+    work: { code: string; output?: string; error?: string }
+  ) => call<StudyLabResult>("class.lab", { sessionId, slide, ...work }),
+  classProgress: (sessionId: string, slide: number) =>
+    call<{ slide: number }>("class.progress", { sessionId, slide }),
+  checkClass: (sessionId: string, answers: Record<string, string>) =>
+    call<StudyChecked>("class.check", { sessionId, answers }),
+  /** Mavae's voice for a line she says in class (an MP3 blob), or null when she has nothing to say. */
+  async speech(text: string): Promise<Blob | null> {
+    try {
+      const res = await fetchURL("/api/study/speech", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (res.status === 204) return null;
+      return await res.blob();
+    } catch (e) {
+      throw new Error(readable(e));
+    }
+  },
   reportCard: (courseId: string, course: string) =>
     call<StudyReportCard>("report.card", { courseId }, { course }),
   async upload(

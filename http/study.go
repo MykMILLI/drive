@@ -44,6 +44,9 @@ var studyActions = map[string]time.Duration{
 	"story.start": 5 * time.Minute, "story.next": 4 * time.Minute, "story.ask": 2 * time.Minute,
 	"story.get": 30 * time.Second, "story.list": 30 * time.Second, "book.read": 2 * time.Minute,
 	"story.audio": 30 * time.Second, "audio.prepare": 30 * time.Second, "audio.ready": 30 * time.Second,
+	// The live classroom (whiteboard slides, questions, labs and the exit ticket).
+	"course.schedule": 30 * time.Second, "class.start": 90 * time.Second, "class.ask": 3 * time.Minute,
+	"class.lab": 3 * time.Minute, "class.progress": 30 * time.Second, "class.check": 3 * time.Minute,
 }
 
 const studyMaxUpload = 40 << 20
@@ -182,6 +185,59 @@ var studyHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data
 		}
 	}
 	return renderJSON(w, r, reply)
+})
+
+// studySpeechHandler voices what Mavae says in class (her MILLITOP voice), returned as MP3.
+var studySpeechHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	base, key := studyConfig()
+	if key == "" {
+		return studyFail(w, http.StatusServiceUnavailable, "Study isn't connected to Mavae yet.")
+	}
+	var in struct {
+		Text string `json:"text"`
+		Mood string `json:"mood"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil || strings.TrimSpace(in.Text) == "" {
+		return studyFail(w, http.StatusBadRequest, "Nothing to say.")
+	}
+	if len(in.Text) > 4000 {
+		in.Text = in.Text[:4000]
+	}
+	body := map[string]string{"text": in.Text}
+	if mood := mavaeOneLine(in.Mood, 40); mood != "" {
+		body["mood"] = mood
+	}
+	payload, _ := json.Marshal(body)
+	// Under Cloudflare's 100 s limit; the dashboard falls back to her quicker voice well before this.
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/drive/mavae/speech", bytes.NewReader(payload))
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-drive-key", key)
+	req.Header.Set("User-Agent", "Drive-Study/1")
+	resp, err := studyClient.Do(req)
+	if err != nil {
+		return studyFail(w, http.StatusBadGateway, "Mavae's voice isn't reachable right now.")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		w.WriteHeader(http.StatusNoContent)
+		return 0, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return studyFail(w, resp.StatusCode, "Mavae's voice is resting right now.")
+	}
+	audio, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return studyFail(w, http.StatusBadGateway, "Mavae's voice was cut off.")
+	}
+	w.Header().Set("Content-Type", "audio/mpeg")
+	w.Header().Set("Cache-Control", "no-store")
+	_, err = w.Write(audio)
+	return 0, err
 })
 
 var studyUploadHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {

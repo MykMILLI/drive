@@ -32,7 +32,8 @@ func NewHandler(
 	r := mux.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Security-Policy", `default-src 'self'; style-src 'unsafe-inline';`)
+			// wasm-unsafe-eval and blob workers/media: Study labs run Python (Pyodide) in a worker; class audio plays from blobs.
+			w.Header().Set("Content-Security-Policy", `default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src 'self' blob:;`)
 			next.ServeHTTP(w, r)
 		})
 	})
@@ -68,6 +69,7 @@ func NewHandler(
 	api.Handle("/desktop/download", monkey(desktopDownloadHandler, "")).Methods("GET")
 	api.Handle("/study", monkey(studyHandler, "")).Methods("POST")
 	api.Handle("/study/upload", monkey(studyUploadHandler, "")).Methods("POST")
+	api.Handle("/study/speech", monkey(studySpeechHandler, "")).Methods("POST")
 	api.Handle("/mavae/whoami", monkey(mavaeWhoamiHandler, "")).Methods("GET")
 	api.Handle("/mavae/search", monkey(mavaeSearchHandler, "")).Methods("GET")
 	api.Handle("/mavae/file", monkey(mavaeFileHandler, "")).Methods("GET")

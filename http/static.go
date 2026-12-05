@@ -166,6 +166,11 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 
 		f, err := assetsFs.Open(r.URL.Path + ".gz")
 		if err != nil {
+			// Files copied in as-is (Pyodide for Study labs) have no .gz twin.
+			if _, statErr := fs.Stat(assetsFs, r.URL.Path); statErr == nil {
+				http.FileServer(http.FS(assetsFs)).ServeHTTP(w, r)
+				return 0, nil
+			}
 			return http.StatusNotFound, err
 		}
 		defer f.Close()

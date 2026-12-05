@@ -179,7 +179,115 @@
                 she writes that one next.
               </template>
             </p>
-            <div class="study-tabs">
+            <div
+              v-if="course.next_class && !live"
+              class="study-next"
+              role="status"
+            >
+              <span v-if="course.next_class.complete">
+                Every lesson is done. You're ready for the final exam.
+              </span>
+              <template v-else-if="course.next_class.lesson">
+                <span>
+                  <template v-if="course.next_class.started">
+                    <strong>Class is on now</strong> (it started at
+                    {{ clockTime(course.next_class.started) }}).
+                  </template>
+                  <template v-else-if="course.next_class.at">
+                    <strong>Next class:</strong>
+                    {{ when(course.next_class.at) }}.
+                  </template>
+                  <template v-else><strong>Up next:</strong></template>
+                  Lesson {{ course.next_class.lesson.position + 1 }}.
+                  {{ course.next_class.lesson.title }}
+                </span>
+                <button
+                  type="button"
+                  class="button"
+                  :disabled="busy"
+                  @click="startClass(course.next_class.lesson.id)"
+                >
+                  {{
+                    course.next_class.started ? "Join class" : "Start lesson"
+                  }}
+                </button>
+              </template>
+              <button
+                type="button"
+                class="button button--flat"
+                @click="openSchedule"
+              >
+                Class times
+              </button>
+            </div>
+            <div
+              v-if="scheduleOpen && !live"
+              class="study-build study-schedule"
+            >
+              <p>
+                Pick the days and time this class meets. Mavae greets you
+                knowing whether you're early, on time or late.
+              </p>
+              <div class="study-row">
+                <label v-for="d in weekDays" :key="d.id">
+                  <input
+                    v-model="scheduleForm.days"
+                    type="checkbox"
+                    :value="d.id"
+                  />
+                  {{ d.label }}
+                </label>
+              </div>
+              <div class="study-row">
+                <label>
+                  Time
+                  <input
+                    v-model="scheduleForm.time"
+                    type="time"
+                    class="input"
+                  />
+                </label>
+                <label>
+                  Time zone
+                  <input
+                    v-model="scheduleForm.tz"
+                    type="text"
+                    class="input"
+                    maxlength="60"
+                  />
+                </label>
+                <label>
+                  <input v-model="scheduleForm.attendance" type="checkbox" />
+                  Take attendance
+                </label>
+              </div>
+              <div class="study-row">
+                <button
+                  type="button"
+                  class="button"
+                  :disabled="busy"
+                  @click="saveSchedule(false)"
+                >
+                  Save class times
+                </button>
+                <button
+                  type="button"
+                  class="button button--flat"
+                  :disabled="busy"
+                  @click="saveSchedule(true)"
+                >
+                  No set times
+                </button>
+                <button
+                  type="button"
+                  class="button button--flat"
+                  @click="scheduleOpen = false"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+            <div v-if="!live" class="study-tabs">
               <button
                 v-for="p in panes"
                 :key="p.id"
@@ -194,223 +302,185 @@
           </div>
         </div>
 
-        <!-- syllabus -->
-        <div v-if="pane === 'syllabus'" class="card">
-          <div class="card-title"><h3>Syllabus</h3></div>
-          <div class="card-content">
-            <pre class="study-pre">{{ course.syllabus_text }}</pre>
+        <StudyClassroom
+          v-if="live"
+          :key="live.session.id"
+          :cls="live"
+          @close="leaveClass"
+          @next="startClass"
+          @final="finalExam"
+        />
+        <template v-else>
+          <!-- syllabus -->
+          <div v-if="pane === 'syllabus'" class="card">
+            <div class="card-title"><h3>Syllabus</h3></div>
+            <div class="card-content">
+              <pre class="study-pre">{{ course.syllabus_text }}</pre>
+            </div>
           </div>
-        </div>
 
-        <!-- lessons -->
-        <div v-if="pane === 'lessons' && !lesson && !plan" class="card">
-          <div class="card-title"><h3>Lessons</h3></div>
-          <div class="card-content">
-            <ul class="study-list">
-              <li
-                v-for="l in course.lessons"
-                :key="l.id"
-                class="study-lesson-row"
-              >
-                <button
-                  type="button"
-                  class="study-item"
-                  :disabled="busy"
-                  @click="startLesson(l.id)"
+          <!-- lessons -->
+          <div v-if="pane === 'lessons' && !lesson && !plan" class="card">
+            <div class="card-title"><h3>Lessons</h3></div>
+            <div class="card-content">
+              <ul class="study-list">
+                <li
+                  v-for="l in course.lessons"
+                  :key="l.id"
+                  class="study-lesson-row"
                 >
-                  <strong>{{ l.position + 1 }}. {{ l.title }}</strong>
-                  <small>{{
-                    [
-                      l.unit,
-                      statusLabel(l.status),
-                      l.standards?.length ? l.standards.join(", ") : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  }}</small>
-                </button>
-                <button
-                  type="button"
-                  class="button button--flat"
-                  :disabled="busy"
-                  :title="
-                    l.has_plan
-                      ? 'Open the lesson plan'
-                      : 'Not written yet: Mavae writes it next if you open it'
-                  "
-                  @click="openPlan(l.id)"
-                >
-                  Lesson plan{{ l.has_plan ? "" : " (not yet)" }}
-                </button>
-              </li>
-            </ul>
-            <p v-if="waiting" role="status">{{ waiting }}</p>
+                  <button
+                    type="button"
+                    class="study-item"
+                    :disabled="busy"
+                    @click="startLesson(l.id)"
+                  >
+                    <strong>{{ l.position + 1 }}. {{ l.title }}</strong>
+                    <small>{{
+                      [
+                        l.unit,
+                        statusLabel(l.status),
+                        l.standards?.length ? l.standards.join(", ") : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    }}</small>
+                  </button>
+                  <button
+                    type="button"
+                    class="button"
+                    :disabled="busy"
+                    :title="
+                      l.has_slides
+                        ? 'Mavae teaches this lesson live, from her whiteboard'
+                        : 'Mavae gets her slides ready first (a minute or two)'
+                    "
+                    @click="startClass(l.id)"
+                  >
+                    Start lesson
+                  </button>
+                  <button
+                    type="button"
+                    class="button button--flat"
+                    :disabled="busy"
+                    :title="
+                      l.has_plan
+                        ? 'Open the lesson plan'
+                        : 'Not written yet: Mavae writes it next if you open it'
+                    "
+                    @click="openPlan(l.id)"
+                  >
+                    Lesson plan{{ l.has_plan ? "" : " (not yet)" }}
+                  </button>
+                </li>
+              </ul>
+              <p v-if="waiting" role="status">{{ waiting }}</p>
+            </div>
           </div>
-        </div>
 
-        <!-- lesson plan -->
-        <div v-if="pane === 'lessons' && plan" class="card">
-          <div class="card-title study-title">
-            <h3>
-              Lesson plan {{ plan.lesson.position + 1 }}:
-              {{ plan.lesson.title }}
-            </h3>
-            <button
-              type="button"
-              class="button button--flat"
-              @click="plan = null"
-            >
-              All lessons
-            </button>
-          </div>
-          <div class="card-content study-lesson">
-            <p class="study-muted">{{ plan.plan.minutes }} minutes</p>
-            <h4>1. Standards addressed</h4>
-            <ul>
-              <li v-for="s in plan.plan.standards" :key="s.code">
-                <strong>{{ s.code }}</strong> {{ s.text }}
-              </li>
-              <li v-if="!plan.plan.standards.length">
-                None catalogued for this lesson.
-              </li>
-            </ul>
-            <h4>2. Objectives</h4>
-            <ul>
-              <li v-for="(o, i) in plan.plan.objectives" :key="i">{{ o }}</li>
-            </ul>
-            <h4>3. Materials and instruction sequence</h4>
-            <ul>
-              <li v-for="(m, i) in plan.plan.materials" :key="i">{{ m }}</li>
-            </ul>
-            <table class="study-table">
-              <tr>
-                <th>Phase</th>
-                <th>Minutes</th>
-                <th>Activity</th>
-              </tr>
-              <tr v-for="(s, i) in plan.plan.sequence" :key="i">
-                <td>{{ s.phase }}</td>
-                <td>{{ s.minutes }}</td>
-                <td>{{ s.activity }}</td>
-              </tr>
-            </table>
-            <h4>4. Differentiation and accommodations</h4>
-            <p><strong>IEP</strong></p>
-            <ul>
-              <li v-for="(x, i) in plan.plan.differentiation.iep" :key="i">
-                {{ x }}
-              </li>
-            </ul>
-            <p><strong>English learners</strong></p>
-            <ul>
-              <li v-for="(x, i) in plan.plan.differentiation.ell" :key="i">
-                {{ x }}
-              </li>
-            </ul>
-            <p><strong>Extension</strong></p>
-            <ul>
-              <li
-                v-for="(x, i) in plan.plan.differentiation.extension"
-                :key="i"
+          <!-- lesson plan -->
+          <div v-if="pane === 'lessons' && plan" class="card">
+            <div class="card-title study-title">
+              <h3>
+                Lesson plan {{ plan.lesson.position + 1 }}:
+                {{ plan.lesson.title }}
+              </h3>
+              <button
+                type="button"
+                class="button button--flat"
+                @click="plan = null"
               >
-                {{ x }}
-              </li>
-            </ul>
-            <h4>5. Assessment</h4>
-            <p><strong>Formative</strong></p>
-            <ul>
-              <li v-for="(f, i) in plan.plan.formative" :key="i">
-                {{ f.check }} ({{ f.when }})
-              </li>
-            </ul>
-            <p><strong>Summative:</strong> {{ plan.plan.summative.task }}</p>
-            <table class="study-table">
-              <tr>
-                <th>Criterion</th>
-                <th>Exemplary</th>
-                <th>Proficient</th>
-                <th>Developing</th>
-                <th>Beginning</th>
-              </tr>
-              <tr v-for="(r, i) in plan.plan.summative.rubric" :key="i">
-                <td>{{ r.criterion }}</td>
-                <td>{{ r.exemplary }}</td>
-                <td>{{ r.proficient }}</td>
-                <td>{{ r.developing }}</td>
-                <td>{{ r.beginning }}</td>
-              </tr>
-            </table>
-            <h4>6. Evidence of mastery</h4>
-            <ul>
-              <li v-for="(e, i) in plan.plan.evidence" :key="i">
-                <strong>{{ e.objective }}:</strong> {{ e.evidence }}
-              </li>
-            </ul>
-            <h4>7. Teaching notes</h4>
-            <p class="study-notes">{{ plan.plan.teaching_notes }}</p>
-            <p><strong>Sources</strong></p>
-            <ul>
-              <li v-for="s in plan.plan.sources" :key="s.id">
-                [{{ s.id }}] {{ s.cite ?? s.title }}
-                <a
-                  v-if="s.url"
-                  :href="s.url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >{{ s.url }}</a
-                >
-              </li>
-              <li v-if="!plan.plan.sources.length">
-                None: general knowledge only. Check before teaching.
-              </li>
-            </ul>
-          </div>
-        </div>
-        <div v-if="pane === 'lessons' && lesson" class="card">
-          <div class="card-title study-title">
-            <h3>
-              Lesson {{ lesson.lesson.position + 1 }}: {{ lesson.lesson.title }}
-            </h3>
-            <button
-              type="button"
-              class="button button--flat"
-              @click="
-                lesson = null;
-                checked = null;
-              "
-            >
-              All lessons
-            </button>
-          </div>
-          <div class="card-content study-lesson">
-            <p v-if="lesson.lesson.standards?.length" class="study-muted">
-              Standards:
-              <span
-                v-for="s in lesson.lesson.standards"
-                :key="s.code"
-                :title="s.text"
-              >
-                {{ s.code }}</span
-              >
-            </p>
-            <p class="study-lead">{{ lesson.content.hook }}</p>
-            <template v-for="(s, i) in lesson.content.sections" :key="i">
-              <h4>{{ s.heading }}</h4>
-              <p>{{ s.body }}</p>
-              <p v-if="s.example" class="study-example">{{ s.example }}</p>
-            </template>
-            <template v-if="lesson.content.activity"
-              ><h4>Try this</h4>
-              <p>{{ lesson.content.activity }}</p></template
-            >
-            <template v-if="lesson.content.summary"
-              ><h4>Remember</h4>
-              <p>{{ lesson.content.summary }}</p></template
-            >
-            <template v-if="lesson.content.sources?.length">
-              <h4>Sources</h4>
+                All lessons
+              </button>
+            </div>
+            <div class="card-content study-lesson">
+              <p class="study-muted">{{ plan.plan.minutes }} minutes</p>
+              <h4>1. Standards addressed</h4>
               <ul>
-                <li v-for="s in lesson.content.sources" :key="s.id">
+                <li v-for="s in plan.plan.standards" :key="s.code">
+                  <strong>{{ s.code }}</strong> {{ s.text }}
+                </li>
+                <li v-if="!plan.plan.standards.length">
+                  None catalogued for this lesson.
+                </li>
+              </ul>
+              <h4>2. Objectives</h4>
+              <ul>
+                <li v-for="(o, i) in plan.plan.objectives" :key="i">{{ o }}</li>
+              </ul>
+              <h4>3. Materials and instruction sequence</h4>
+              <ul>
+                <li v-for="(m, i) in plan.plan.materials" :key="i">{{ m }}</li>
+              </ul>
+              <table class="study-table">
+                <tr>
+                  <th>Phase</th>
+                  <th>Minutes</th>
+                  <th>Activity</th>
+                </tr>
+                <tr v-for="(s, i) in plan.plan.sequence" :key="i">
+                  <td>{{ s.phase }}</td>
+                  <td>{{ s.minutes }}</td>
+                  <td>{{ s.activity }}</td>
+                </tr>
+              </table>
+              <h4>4. Differentiation and accommodations</h4>
+              <p><strong>IEP</strong></p>
+              <ul>
+                <li v-for="(x, i) in plan.plan.differentiation.iep" :key="i">
+                  {{ x }}
+                </li>
+              </ul>
+              <p><strong>English learners</strong></p>
+              <ul>
+                <li v-for="(x, i) in plan.plan.differentiation.ell" :key="i">
+                  {{ x }}
+                </li>
+              </ul>
+              <p><strong>Extension</strong></p>
+              <ul>
+                <li
+                  v-for="(x, i) in plan.plan.differentiation.extension"
+                  :key="i"
+                >
+                  {{ x }}
+                </li>
+              </ul>
+              <h4>5. Assessment</h4>
+              <p><strong>Formative</strong></p>
+              <ul>
+                <li v-for="(f, i) in plan.plan.formative" :key="i">
+                  {{ f.check }} ({{ f.when }})
+                </li>
+              </ul>
+              <p><strong>Summative:</strong> {{ plan.plan.summative.task }}</p>
+              <table class="study-table">
+                <tr>
+                  <th>Criterion</th>
+                  <th>Exemplary</th>
+                  <th>Proficient</th>
+                  <th>Developing</th>
+                  <th>Beginning</th>
+                </tr>
+                <tr v-for="(r, i) in plan.plan.summative.rubric" :key="i">
+                  <td>{{ r.criterion }}</td>
+                  <td>{{ r.exemplary }}</td>
+                  <td>{{ r.proficient }}</td>
+                  <td>{{ r.developing }}</td>
+                  <td>{{ r.beginning }}</td>
+                </tr>
+              </table>
+              <h4>6. Evidence of mastery</h4>
+              <ul>
+                <li v-for="(e, i) in plan.plan.evidence" :key="i">
+                  <strong>{{ e.objective }}:</strong> {{ e.evidence }}
+                </li>
+              </ul>
+              <h4>7. Teaching notes</h4>
+              <p class="study-notes">{{ plan.plan.teaching_notes }}</p>
+              <p><strong>Sources</strong></p>
+              <ul>
+                <li v-for="s in plan.plan.sources" :key="s.id">
                   [{{ s.id }}] {{ s.cite ?? s.title }}
                   <a
                     v-if="s.url"
@@ -420,304 +490,387 @@
                     >{{ s.url }}</a
                   >
                 </li>
-              </ul>
-            </template>
-
-            <h4>Ask Mavae about this lesson</h4>
-            <div class="study-row">
-              <input
-                v-model.trim="question"
-                class="input input--block"
-                maxlength="4000"
-                placeholder="I don't get the second part..."
-                @keyup.enter="askLesson"
-              />
-              <button
-                type="button"
-                class="button"
-                :disabled="busy || !question"
-                @click="askLesson"
-              >
-                Ask
-              </button>
-            </div>
-            <div v-for="(qa, i) in answers" :key="i" class="study-qa">
-              <strong>You:</strong> {{ qa.q }}<br /><strong>Mavae:</strong>
-              {{ qa.a }}
-            </div>
-
-            <h4>Check what you learned</h4>
-            <study-questions
-              v-model="responses"
-              :questions="lesson.content.check"
-              :results="checked?.results"
-            />
-            <button
-              type="button"
-              class="button"
-              :disabled="busy"
-              @click="checkLesson"
-            >
-              {{ busyLabel === "check" ? "Marking..." : "Check my answers" }}
-            </button>
-            <div v-if="checked" class="study-result" role="status">
-              <strong>Score: {{ percent(checked.score) }}</strong>
-              <p v-if="checked.next">{{ checked.next.say }}</p>
-              <button
-                v-if="checked.next?.lessonId"
-                type="button"
-                class="button"
-                @click="startLesson(checked.next.lessonId)"
-              >
-                {{
-                  checked.status === "reteach" ? "Try it again" : "Next lesson"
-                }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- quizzes and tests -->
-        <div v-if="pane === 'quizzes'" class="card">
-          <div class="card-title"><h3>Quizzes and tests</h3></div>
-          <div class="card-content">
-            <div class="study-row">
-              <button
-                type="button"
-                class="button"
-                :disabled="busy"
-                @click="makeQuiz('quiz')"
-              >
-                New quiz
-              </button>
-              <button
-                type="button"
-                class="button"
-                :disabled="busy"
-                @click="makeQuiz('test')"
-              >
-                New test
-              </button>
-              <span v-if="busyLabel === 'quiz'" role="status"
-                >Mavae is writing it...</span
-              >
-            </div>
-            <ul v-if="!quiz" class="study-list">
-              <li
-                v-for="q in course.quizzes.filter((x) => x.kind !== 'check')"
-                :key="q.id"
-              >
-                <button
-                  type="button"
-                  class="study-item"
-                  @click="openQuiz(q.id)"
-                >
-                  <strong>{{ q.title }}</strong
-                  ><small>{{ q.kind }}</small>
-                </button>
-              </li>
-            </ul>
-            <template v-if="quiz">
-              <h4>{{ quiz.title }}</h4>
-              <study-questions
-                v-model="responses"
-                :questions="quiz.questions"
-                :results="checked?.results"
-              />
-              <div class="study-row">
-                <button
-                  type="button"
-                  class="button"
-                  :disabled="busy || !!checked"
-                  @click="submitQuiz"
-                >
-                  Hand it in
-                </button>
-                <button
-                  type="button"
-                  class="button button--flat"
-                  @click="
-                    quiz = null;
-                    checked = null;
-                  "
-                >
-                  Back
-                </button>
-              </div>
-              <p v-if="checked" class="study-result" role="status">
-                <strong>Score: {{ percent(checked.score) }}</strong>
-              </p>
-            </template>
-          </div>
-        </div>
-
-        <!-- assignments -->
-        <div v-if="pane === 'assignments'" class="card">
-          <div class="card-title"><h3>Assignments</h3></div>
-          <div class="card-content">
-            <div class="study-row">
-              <input
-                v-model.trim="assignmentRequest"
-                class="input input--block"
-                maxlength="1000"
-                placeholder="Optional: what kind of assignment (an essay, a worksheet, a project...)"
-              />
-              <button
-                type="button"
-                class="button"
-                :disabled="busy"
-                @click="makeAssignment"
-              >
-                {{
-                  busyLabel === "assignment" ? "Writing..." : "New assignment"
-                }}
-              </button>
-            </div>
-            <p v-if="!course.assignments.length" class="study-muted">
-              No assignments yet.
-            </p>
-            <div
-              v-for="a in course.assignments"
-              :key="a.id"
-              class="study-assignment"
-            >
-              <h4>{{ a.title }}</h4>
-              <p class="study-pre">{{ a.instructions }}</p>
-              <ul v-if="a.rubric?.length" class="study-rubric">
-                <li v-for="r in a.rubric" :key="r.criterion">
-                  <strong>{{ r.criterion }}</strong> ({{ r.points }}):
-                  {{ r.description }}
+                <li v-if="!plan.plan.sources.length">
+                  None: general knowledge only. Check before teaching.
                 </li>
               </ul>
-              <textarea
-                v-model="work[a.id]"
-                class="input input--block"
-                rows="6"
-                maxlength="200000"
-                placeholder="Write or paste your work here..."
-              />
+            </div>
+          </div>
+          <div v-if="pane === 'lessons' && lesson" class="card">
+            <div class="card-title study-title">
+              <h3>
+                Lesson {{ lesson.lesson.position + 1 }}:
+                {{ lesson.lesson.title }}
+              </h3>
+              <button
+                type="button"
+                class="button button--flat"
+                @click="
+                  lesson = null;
+                  checked = null;
+                "
+              >
+                All lessons
+              </button>
+            </div>
+            <div class="card-content study-lesson">
+              <p v-if="lesson.lesson.standards?.length" class="study-muted">
+                Standards:
+                <span
+                  v-for="s in lesson.lesson.standards"
+                  :key="s.code"
+                  :title="s.text"
+                >
+                  {{ s.code }}</span
+                >
+              </p>
+              <p class="study-lead">{{ lesson.content.hook }}</p>
+              <template v-for="(s, i) in lesson.content.sections" :key="i">
+                <h4>{{ s.heading }}</h4>
+                <p>{{ s.body }}</p>
+                <p v-if="s.example" class="study-example">{{ s.example }}</p>
+              </template>
+              <template v-if="lesson.content.activity"
+                ><h4>Try this</h4>
+                <p>{{ lesson.content.activity }}</p></template
+              >
+              <template v-if="lesson.content.summary"
+                ><h4>Remember</h4>
+                <p>{{ lesson.content.summary }}</p></template
+              >
+              <template v-if="lesson.content.sources?.length">
+                <h4>Sources</h4>
+                <ul>
+                  <li v-for="s in lesson.content.sources" :key="s.id">
+                    [{{ s.id }}] {{ s.cite ?? s.title }}
+                    <a
+                      v-if="s.url"
+                      :href="s.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >{{ s.url }}</a
+                    >
+                  </li>
+                </ul>
+              </template>
+
+              <h4>Ask Mavae about this lesson</h4>
               <div class="study-row">
-                <label class="button button--flat study-file">
-                  Attach a text file
-                  <input
-                    type="file"
-                    accept=".txt,.md,text/plain,text/markdown"
-                    hidden
-                    @change="attach(a.id, $event)"
-                  />
-                </label>
+                <input
+                  v-model.trim="question"
+                  class="input input--block"
+                  maxlength="4000"
+                  placeholder="I don't get the second part..."
+                  @keyup.enter="askLesson"
+                />
                 <button
                   type="button"
                   class="button"
-                  :disabled="busy || !work[a.id]?.trim()"
-                  @click="submitAssignment(a)"
+                  :disabled="busy || !question"
+                  @click="askLesson"
+                >
+                  Ask
+                </button>
+              </div>
+              <div v-for="(qa, i) in answers" :key="i" class="study-qa">
+                <strong>You:</strong> {{ qa.q }}<br /><strong>Mavae:</strong>
+                {{ qa.a }}
+              </div>
+
+              <h4>Check what you learned</h4>
+              <study-questions
+                v-model="responses"
+                :questions="lesson.content.check"
+                :results="checked?.results"
+              />
+              <button
+                type="button"
+                class="button"
+                :disabled="busy"
+                @click="checkLesson"
+              >
+                {{ busyLabel === "check" ? "Marking..." : "Check my answers" }}
+              </button>
+              <div v-if="checked" class="study-result" role="status">
+                <strong>Score: {{ percent(checked.score) }}</strong>
+                <p v-if="checked.next">{{ checked.next.say }}</p>
+                <button
+                  v-if="checked.next?.lessonId"
+                  type="button"
+                  class="button"
+                  @click="startLesson(checked.next.lessonId)"
                 >
                   {{
-                    busyLabel === "grade:" + a.id
-                      ? "Mavae is grading..."
-                      : "Hand it in"
+                    checked.status === "reteach"
+                      ? "Try it again"
+                      : "Next lesson"
                   }}
                 </button>
               </div>
-              <div v-if="graded[a.id]" class="study-result" role="status">
-                <strong
-                  >Score: {{ graded[a.id].submission.score }} /
-                  {{ graded[a.id].submission.max }}</strong
+            </div>
+          </div>
+
+          <!-- quizzes and tests -->
+          <div v-if="pane === 'quizzes'" class="card">
+            <div class="card-title"><h3>Quizzes and tests</h3></div>
+            <div class="card-content">
+              <div class="study-row">
+                <button
+                  type="button"
+                  class="button"
+                  :disabled="busy"
+                  @click="makeQuiz('quiz')"
                 >
-                <p>{{ graded[a.id].submission.feedback.overall }}</p>
-                <ul>
-                  <li
-                    v-for="c in graded[a.id].submission.feedback.criteria ?? []"
-                    :key="c.criterion"
+                  New quiz
+                </button>
+                <button
+                  type="button"
+                  class="button"
+                  :disabled="busy"
+                  @click="makeQuiz('test')"
+                >
+                  New test
+                </button>
+                <span v-if="busyLabel === 'quiz'" role="status"
+                  >Mavae is writing it...</span
+                >
+              </div>
+              <ul v-if="!quiz" class="study-list">
+                <li
+                  v-for="q in course.quizzes.filter((x) => x.kind !== 'check')"
+                  :key="q.id"
+                >
+                  <button
+                    type="button"
+                    class="study-item"
+                    @click="openQuiz(q.id)"
                   >
-                    <strong>{{ c.criterion }}</strong
-                    >: {{ c.score }}. {{ c.comment }}
+                    <strong>{{ q.title }}</strong
+                    ><small>{{ q.kind }}</small>
+                  </button>
+                </li>
+              </ul>
+              <template v-if="quiz">
+                <h4>{{ quiz.title }}</h4>
+                <study-questions
+                  v-model="responses"
+                  :questions="quiz.questions"
+                  :results="checked?.results"
+                />
+                <div class="study-row">
+                  <button
+                    type="button"
+                    class="button"
+                    :disabled="busy || !!checked"
+                    @click="submitQuiz"
+                  >
+                    Hand it in
+                  </button>
+                  <button
+                    type="button"
+                    class="button button--flat"
+                    @click="
+                      quiz = null;
+                      checked = null;
+                    "
+                  >
+                    Back
+                  </button>
+                </div>
+                <p v-if="checked" class="study-result" role="status">
+                  <strong>Score: {{ percent(checked.score) }}</strong>
+                </p>
+              </template>
+            </div>
+          </div>
+
+          <!-- assignments -->
+          <div v-if="pane === 'assignments'" class="card">
+            <div class="card-title"><h3>Assignments</h3></div>
+            <div class="card-content">
+              <div class="study-row">
+                <input
+                  v-model.trim="assignmentRequest"
+                  class="input input--block"
+                  maxlength="1000"
+                  placeholder="Optional: what kind of assignment (an essay, a worksheet, a project...)"
+                />
+                <button
+                  type="button"
+                  class="button"
+                  :disabled="busy"
+                  @click="makeAssignment"
+                >
+                  {{
+                    busyLabel === "assignment" ? "Writing..." : "New assignment"
+                  }}
+                </button>
+              </div>
+              <p v-if="!course.assignments.length" class="study-muted">
+                No assignments yet.
+              </p>
+              <div
+                v-for="a in course.assignments"
+                :key="a.id"
+                class="study-assignment"
+              >
+                <h4>{{ a.title }}</h4>
+                <p class="study-pre">{{ a.instructions }}</p>
+                <ul v-if="a.rubric?.length" class="study-rubric">
+                  <li v-for="r in a.rubric" :key="r.criterion">
+                    <strong>{{ r.criterion }}</strong> ({{ r.points }}):
+                    {{ r.description }}
                   </li>
                 </ul>
-                <p v-if="graded[a.id].submission.feedback.next_steps?.length">
-                  <strong>Next steps:</strong>
-                  {{ graded[a.id].submission.feedback.next_steps?.join("; ") }}
-                </p>
+                <textarea
+                  v-model="work[a.id]"
+                  class="input input--block"
+                  rows="6"
+                  maxlength="200000"
+                  placeholder="Write or paste your work here..."
+                />
+                <div class="study-row">
+                  <label class="button button--flat study-file">
+                    Attach a text file
+                    <input
+                      type="file"
+                      accept=".txt,.md,text/plain,text/markdown"
+                      hidden
+                      @change="attach(a.id, $event)"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="button"
+                    :disabled="busy || !work[a.id]?.trim()"
+                    @click="submitAssignment(a)"
+                  >
+                    {{
+                      busyLabel === "grade:" + a.id
+                        ? "Mavae is grading..."
+                        : "Hand it in"
+                    }}
+                  </button>
+                </div>
+                <div v-if="graded[a.id]" class="study-result" role="status">
+                  <strong
+                    >Score: {{ graded[a.id].submission.score }} /
+                    {{ graded[a.id].submission.max }}</strong
+                  >
+                  <p>{{ graded[a.id].submission.feedback.overall }}</p>
+                  <ul>
+                    <li
+                      v-for="c in graded[a.id].submission.feedback.criteria ??
+                      []"
+                      :key="c.criterion"
+                    >
+                      <strong>{{ c.criterion }}</strong
+                      >: {{ c.score }}. {{ c.comment }}
+                    </li>
+                  </ul>
+                  <p v-if="graded[a.id].submission.feedback.next_steps?.length">
+                    <strong>Next steps:</strong>
+                    {{
+                      graded[a.id].submission.feedback.next_steps?.join("; ")
+                    }}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- grades and report cards -->
-        <div v-if="pane === 'grades'" class="card">
-          <div class="card-title study-title">
-            <h3>Grades</h3>
-            <button
-              type="button"
-              class="button"
-              :disabled="busy"
-              @click="makeReportCard"
-            >
-              {{
-                busyLabel === "report"
-                  ? "Writing your report card..."
-                  : "Get a report card"
-              }}
-            </button>
-          </div>
-          <div class="card-content">
-            <p v-if="!grades">Loading...</p>
-            <template v-else>
-              <h4>Quizzes and tests</h4>
-              <p
-                v-if="!grades.attempts.filter((a) => a.kind !== 'check').length"
-                class="study-muted"
+          <!-- grades and report cards -->
+          <div v-if="pane === 'grades'" class="card">
+            <div class="card-title study-title">
+              <h3>Grades</h3>
+              <button
+                type="button"
+                class="button"
+                :disabled="busy"
+                @click="makeReportCard"
               >
-                None yet.
-              </p>
-              <ul>
-                <li
-                  v-for="(a, i) in grades.attempts.filter(
-                    (x) => x.kind !== 'check'
-                  )"
-                  :key="i"
+                {{
+                  busyLabel === "report"
+                    ? "Writing your report card..."
+                    : "Get a report card"
+                }}
+              </button>
+            </div>
+            <div class="card-content">
+              <p v-if="!grades">Loading...</p>
+              <template v-else>
+                <h4>Quizzes and tests</h4>
+                <p
+                  v-if="
+                    !grades.attempts.filter((a) => a.kind !== 'check').length
+                  "
+                  class="study-muted"
                 >
-                  {{ a.title }}: <strong>{{ percent(a.score) }}</strong>
-                  <small>{{ day(a.created_at) }}</small>
-                </li>
-              </ul>
-              <h4>Assignments</h4>
-              <p v-if="!grades.submissions.length" class="study-muted">
-                None handed in yet.
-              </p>
-              <ul>
-                <li v-for="(s, i) in grades.submissions" :key="i">
-                  {{ assignmentTitle(s.assignment_id) }}:
-                  <strong>{{ s.score ?? "being graded" }}</strong>
-                  <small>{{ day(s.submitted_at) }}</small>
-                </li>
-              </ul>
-              <h4>What you have mastered</h4>
-              <ul>
-                <li v-for="m in grades.mastery" :key="m.objective">
-                  {{ m.objective }}: <strong>{{ percent(m.score) }}</strong>
-                </li>
-              </ul>
-              <h4>Report cards</h4>
-              <div v-for="r in reportCards" :key="r.id" class="study-result">
-                <strong>{{
-                  r.body.grade ? "Grade " + r.body.grade : "Report card"
-                }}</strong>
-                <small>{{ day(r.created_at) }}</small>
-                <p>{{ r.body.comment }}</p>
-                <p v-if="r.body.strengths?.length">
-                  <strong>Strengths:</strong> {{ r.body.strengths.join("; ") }}
+                  None yet.
                 </p>
-                <p v-if="r.body.focus?.length">
-                  <strong>Focus next:</strong> {{ r.body.focus.join("; ") }}
+                <ul>
+                  <li
+                    v-for="(a, i) in grades.attempts.filter(
+                      (x) => x.kind !== 'check'
+                    )"
+                    :key="i"
+                  >
+                    {{ a.title }}: <strong>{{ percent(a.score) }}</strong>
+                    <small>{{ day(a.created_at) }}</small>
+                  </li>
+                </ul>
+                <h4>Assignments</h4>
+                <p v-if="!grades.submissions.length" class="study-muted">
+                  None handed in yet.
                 </p>
-              </div>
-              <p v-if="!reportCards.length" class="study-muted">
-                No report cards yet.
-              </p>
-            </template>
+                <ul>
+                  <li v-for="(s, i) in grades.submissions" :key="i">
+                    {{ assignmentTitle(s.assignment_id) }}:
+                    <strong>{{ s.score ?? "being graded" }}</strong>
+                    <small>{{ day(s.submitted_at) }}</small>
+                  </li>
+                </ul>
+                <template v-if="grades.attendance">
+                  <h4>Attendance</h4>
+                  <p>
+                    {{ grades.attendance.classes }} classes:
+                    {{ grades.attendance.on_time }} on time,
+                    {{ grades.attendance.late }} late<template
+                      v-if="grades.attendance.minutes_late"
+                    >
+                      ({{ grades.attendance.minutes_late }} minutes late in
+                      all)</template
+                    >.
+                  </p>
+                </template>
+                <h4>What you have mastered</h4>
+                <ul>
+                  <li v-for="m in grades.mastery" :key="m.objective">
+                    {{ m.objective }}: <strong>{{ percent(m.score) }}</strong>
+                  </li>
+                </ul>
+                <h4>Report cards</h4>
+                <div v-for="r in reportCards" :key="r.id" class="study-result">
+                  <strong>{{
+                    r.body.grade ? "Grade " + r.body.grade : "Report card"
+                  }}</strong>
+                  <small>{{ day(r.created_at) }}</small>
+                  <p>{{ r.body.comment }}</p>
+                  <p v-if="r.body.strengths?.length">
+                    <strong>Strengths:</strong>
+                    {{ r.body.strengths.join("; ") }}
+                  </p>
+                  <p v-if="r.body.focus?.length">
+                    <strong>Focus next:</strong> {{ r.body.focus.join("; ") }}
+                  </p>
+                </div>
+                <p v-if="!reportCards.length" class="study-muted">
+                  No report cards yet.
+                </p>
+              </template>
+            </div>
           </div>
-        </div>
+        </template>
       </template>
     </template>
 
@@ -789,11 +942,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import StudyQuestions from "@/components/study/StudyQuestions.vue";
+import StudyClassroom from "@/components/study/StudyClassroom.vue";
 import {
   study,
   type StudyAssignment,
   type StudyBook,
   type StudyChecked,
+  type StudyClass,
   type StudyCourse,
   type StudyFrameworkAsk,
   type StudyGraded,
@@ -840,6 +995,23 @@ const form = reactive({
 });
 const frameworkAsk = ref<StudyFrameworkAsk | null>(null);
 const plan = ref<StudyPlanReply | null>(null);
+const live = ref<StudyClass | null>(null);
+const scheduleOpen = ref(false);
+const weekDays = [
+  { id: "mon", label: "Mon" },
+  { id: "tue", label: "Tue" },
+  { id: "wed", label: "Wed" },
+  { id: "thu", label: "Thu" },
+  { id: "fri", label: "Fri" },
+  { id: "sat", label: "Sat" },
+  { id: "sun", label: "Sun" },
+];
+const scheduleForm = reactive({
+  days: [] as string[],
+  time: "",
+  tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York",
+  attendance: true,
+});
 const waiting = ref("");
 let buildTimer: ReturnType<typeof setTimeout> | undefined;
 let waitToken = 0;
@@ -945,6 +1117,8 @@ function closeCourse() {
   clearTimeout(buildTimer);
   waitToken++;
   waiting.value = "";
+  live.value = null;
+  scheduleOpen.value = false;
   course.value =
     lesson.value =
     quiz.value =
@@ -1012,6 +1186,84 @@ async function startLesson(id: string) {
     answers.value = [];
     checked.value = null;
   }
+}
+
+/** A live class: Mavae teaches the lesson from her whiteboard (getting the slides ready first if needed). */
+async function startClass(id: string) {
+  const started = await untilReady("class", () => study.startClass(id));
+  if (started) {
+    plan.value = lesson.value = checked.value = null;
+    scheduleOpen.value = false;
+    pane.value = "lessons";
+    live.value = started;
+  }
+}
+
+async function leaveClass() {
+  live.value = null;
+  if (!course.value) return;
+  const fresh = await study.course(course.value.course.id).catch(() => null);
+  if (fresh && course.value?.course.id === fresh.course.id) showCourse(fresh);
+}
+
+async function finalExam() {
+  live.value = null;
+  pane.value = "quizzes";
+  await makeQuiz("test");
+}
+
+function openSchedule() {
+  const s = course.value?.next_class?.schedule;
+  if (s) {
+    scheduleForm.days = [...s.days];
+    scheduleForm.time = s.time ?? "";
+    scheduleForm.tz = s.tz;
+    scheduleForm.attendance = s.attendance;
+  }
+  scheduleOpen.value = !scheduleOpen.value;
+}
+
+async function saveSchedule(clear: boolean) {
+  if (!course.value) return;
+  const id = course.value.course.id;
+  const fresh = await run("schedule", () =>
+    study.schedule(id, {
+      days: clear ? [] : scheduleForm.days,
+      time: clear ? null : scheduleForm.time || null,
+      tz: scheduleForm.tz,
+      attendance: scheduleForm.attendance,
+    })
+  );
+  if (fresh) {
+    showCourse(fresh);
+    scheduleOpen.value = false;
+  }
+}
+
+function clockTime(value: string): string {
+  return new Date(value).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** "Wed, 7:00 PM (in 2 hours)". */
+function when(value: string): string {
+  const at = new Date(value);
+  const label = at.toLocaleString(undefined, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const minutes = Math.round((at.getTime() - Date.now()) / 60000);
+  if (minutes < 0) return label;
+  const away =
+    minutes < 60
+      ? `in ${minutes} min`
+      : minutes < 48 * 60
+        ? `in ${Math.round(minutes / 60)} hour${Math.round(minutes / 60) === 1 ? "" : "s"}`
+        : `in ${Math.round(minutes / 1440)} days`;
+  return `${label} (${away})`;
 }
 
 async function askLesson() {
@@ -1303,5 +1555,20 @@ onBeforeUnmount(() => {
 }
 .study-notes {
   white-space: pre-wrap;
+}
+.study-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  align-items: center;
+  margin: 0.6em 0;
+}
+.study-next > span {
+  flex: 1;
+  min-width: 14em;
+}
+.study-schedule input[type="time"],
+.study-schedule input[type="text"] {
+  margin-left: 0.3em;
 }
 </style>

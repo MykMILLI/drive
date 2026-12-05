@@ -163,6 +163,11 @@
                   Try again
                 </button>
               </template>
+              <template v-else-if="course.build.state === 'planning'">
+                Mavae is planning the syllabus: the framework, outcomes and how
+                many lessons this class needs. It appears here in a minute or
+                two.
+              </template>
               <template v-else-if="course.build.state === 'lessons'">
                 Mavae is writing the lessons:
                 {{ course.build.lessons_written }} of
@@ -911,7 +916,7 @@ function showCourse(found: StudyCourse) {
   course.value = found;
   clearTimeout(buildTimer);
   const state = found.build?.state;
-  if (state === "lessons" || state === "plans") {
+  if (state === "planning" || state === "lessons" || state === "plans") {
     const id = found.course.id;
     buildTimer = setTimeout(async () => {
       const fresh = await study.course(id).catch(() => null);

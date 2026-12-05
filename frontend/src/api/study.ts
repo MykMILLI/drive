@@ -39,7 +39,7 @@ export interface StudyLessonRow {
   has_plan?: boolean;
 }
 export interface StudyBuild {
-  state: "lessons" | "plans" | "done" | "failed";
+  state: "planning" | "lessons" | "plans" | "done" | "failed";
   lessons_planned: number;
   lessons_written: number;
   plans_ready: number;

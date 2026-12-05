@@ -389,7 +389,33 @@ export const study = {
     call<{ slide: number }>("class.progress", { sessionId, slide }),
   checkClass: (sessionId: string, answers: Record<string, string>) =>
     call<StudyChecked>("class.check", { sessionId, answers }),
-  /** Mavae's voice for a line she says in class (an MP3 blob), or null when she has nothing to say. */
+  /** Gets a lesson ready ahead (slides written, her voice for every slide): call it when the class page opens. */
+  prepareClass: (lessonId: string) =>
+    call<{ ready: boolean; slides: boolean; voiced?: number; lines?: number }>(
+      "class.prepare",
+      { lessonId }
+    ),
+  /**
+   * What the student said (a short microphone recording), heard by Mavae.
+   * Null when listening isn't set up on the server (use the browser's own speech recognition).
+   */
+  async listen(audio: Blob, prompt = ""): Promise<string | null> {
+    const q = prompt
+      ? `?${new URLSearchParams({ prompt: prompt.slice(0, 400) })}`
+      : "";
+    try {
+      const res = await fetchURL(`/api/study/listen${q}`, {
+        method: "POST",
+        headers: { "Content-Type": audio.type || "application/octet-stream" },
+        body: audio,
+      });
+      const body = (await res.json()) as { text?: string };
+      return String(body.text ?? "").trim();
+    } catch (e) {
+      if ((e as { status?: number })?.status === 503) return null;
+      throw new Error(readable(e));
+    }
+  } /** Mavae's voice for a line she says in class (an MP3 blob), or null when she has nothing to say. */,
   async speech(text: string): Promise<Blob | null> {
     try {
       const res = await fetchURL("/api/study/speech", {

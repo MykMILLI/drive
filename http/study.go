@@ -47,6 +47,7 @@ var studyActions = map[string]time.Duration{
 	// The live classroom (whiteboard slides, questions, labs and the exit ticket).
 	"course.schedule": 30 * time.Second, "class.start": 90 * time.Second, "class.ask": 3 * time.Minute,
 	"class.lab": 3 * time.Minute, "class.progress": 30 * time.Second, "class.check": 3 * time.Minute,
+	"class.prepare": 30 * time.Second,
 }
 
 const studyMaxUpload = 40 << 20
@@ -237,6 +238,47 @@ var studySpeechHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "no-store")
 	_, err = w.Write(audio)
+	return 0, err
+})
+
+// studyListenHandler turns what the student said in class (a short recording) into text, on MILLITOP's AI server.
+var studyListenHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	base, key := studyConfig()
+	if key == "" {
+		return studyFail(w, http.StatusServiceUnavailable, "Study isn't connected to Mavae yet.")
+	}
+	const maxAudio = 12 << 20
+	audio, err := io.ReadAll(io.LimitReader(r.Body, maxAudio+1))
+	if err != nil || len(audio) == 0 {
+		return studyFail(w, http.StatusBadRequest, "No recording was sent.")
+	}
+	if len(audio) > maxAudio {
+		return studyFail(w, http.StatusRequestEntityTooLarge, "That recording is too long.")
+	}
+	q := url.Values{}
+	if prompt := mavaeOneLine(r.URL.Query().Get("prompt"), 400); prompt != "" {
+		q.Set("prompt", prompt)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/drive/mavae/listen?"+q.Encode(), bytes.NewReader(audio))
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	ct := r.Header.Get("Content-Type")
+	if ct == "" || len(ct) > 100 {
+		ct = "application/octet-stream"
+	}
+	req.Header.Set("Content-Type", ct)
+	req.Header.Set("x-drive-key", key)
+	req.Header.Set("User-Agent", "Drive-Study/1")
+	body, status, ferr := studyForward(ctx, w, req)
+	if ferr != nil {
+		return studyFail(w, status, ferr.Error())
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, err = w.Write(body)
 	return 0, err
 })
 

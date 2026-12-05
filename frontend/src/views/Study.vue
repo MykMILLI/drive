@@ -1084,8 +1084,16 @@ async function createCourse(framework?: "college" | "professional") {
 }
 
 /** Shows a class; while Mavae is still writing it, refreshes every 20 seconds. */
+// Lessons already being warmed up (slides written, her voice ready) since the page opened.
+const warmed = new Set<string>();
+
 function showCourse(found: StudyCourse) {
   course.value = found;
+  const next = found.next_class?.lesson?.id;
+  if (next && !warmed.has(next)) {
+    warmed.add(next);
+    void study.prepareClass(next).catch(() => warmed.delete(next));
+  }
   clearTimeout(buildTimer);
   const state = found.build?.state;
   if (state === "planning" || state === "lessons" || state === "plans") {

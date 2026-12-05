@@ -70,6 +70,7 @@ func NewHandler(
 	api.Handle("/study", monkey(studyHandler, "")).Methods("POST")
 	api.Handle("/study/upload", monkey(studyUploadHandler, "")).Methods("POST")
 	api.Handle("/study/speech", monkey(studySpeechHandler, "")).Methods("POST")
+	api.Handle("/study/listen", monkey(studyListenHandler, "")).Methods("POST")
 	api.Handle("/mavae/whoami", monkey(mavaeWhoamiHandler, "")).Methods("GET")
 	api.Handle("/mavae/search", monkey(mavaeSearchHandler, "")).Methods("GET")
 	api.Handle("/mavae/file", monkey(mavaeFileHandler, "")).Methods("GET")

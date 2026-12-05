@@ -66,6 +66,8 @@ func NewHandler(
 	api.Handle("/sync/device/mkdir", monkey(driveSyncMkdirHandler, "")).Methods("POST")
 	api.Handle("/sync/device/download", monkey(driveSyncDownloadHandler, "")).Methods("GET")
 	api.Handle("/desktop/download", monkey(desktopDownloadHandler, "")).Methods("GET")
+	api.Handle("/study", monkey(studyHandler, "")).Methods("POST")
+	api.Handle("/study/upload", monkey(studyUploadHandler, "")).Methods("POST")
 	api.Handle("/mavae/whoami", monkey(mavaeWhoamiHandler, "")).Methods("GET")
 	api.Handle("/mavae/search", monkey(mavaeSearchHandler, "")).Methods("GET")
 	api.Handle("/mavae/file", monkey(mavaeFileHandler, "")).Methods("GET")

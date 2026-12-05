@@ -3,6 +3,10 @@
     "nav": "Mavae",
     "title": "Mavae"
   },
+  "study": {
+    "nav": "Study",
+    "title": "Study with Mavae"
+  },
   "meetings": {
     "nav": "Meetings",
     "title": "Meetings"

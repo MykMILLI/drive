@@ -199,6 +199,11 @@ export default {
           label: this.$t("meetings.nav"),
         },
         {
+          to: "/study",
+          icon: "school",
+          label: this.$t("study.nav"),
+        },
+        {
           to: "/mavae",
           icon: "auto_awesome",
           label: this.$t("mavae.nav"),

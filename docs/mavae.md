@@ -66,3 +66,11 @@ Once you are signed in, an **Ask Mavae** button sits at the bottom right of ever
 - Pairing requests are held in memory for 5 minutes, as with Drive Desktop. Restarting Drive cancels pending links but not issued credentials.
 - There is no rate limit on these routes yet. Put one at the edge if Drive is exposed to the internet.
 - Stream links are bearer links: anyone who has one can fetch that single file until it expires, the password changes, or the user is removed.
+
+## Study
+
+**Study** (in the sidebar) is Mavae as your teacher: she plans a class and syllabus from a subject or a book you add (EPUB, PDF or text), teaches lessons at your pace, answers questions about a lesson, checks what you learned and re-teaches when needed, writes quizzes and tests, sets and grades assignments, and writes report cards. Her brain lives in MILLITOP; Drive passes your requests on as you and keeps a readable copy in your `/Study/<Class>/` folder: `Syllabus.md`, `Lessons/`, `Graded work/` and `Report cards/`.
+
+- `POST /api/study` `{action, args, copy?}` and `POST /api/study/upload?name=&audience=` (raw file body), for signed-in users.
+- Drive reaches MILLITOP at `/config/mavae/millitop_url` (or `MAVAE_STUDY_URL`) with the shared key `/config/mavae/drive_bridge_key` (or `MAVAE_STUDY_KEY`); the same key is the dashboard's `drive_bridge_key` secret. Set both with `tools\setup-drive-study-key.ps1` in the MILLITOPTV repo.
+- Your MILLITOP sign-in email is who you are to Mavae, so classes and grades are the same in Home Hub's Kids' corner and on the TV.

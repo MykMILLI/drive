@@ -16,6 +16,7 @@ import Starred from "@/views/Starred.vue";
 import SharedLinks from "@/views/Shared.vue";
 import Projects from "@/views/Projects.vue";
 import Meetings from "@/views/Meetings.vue";
+import Study from "@/views/Study.vue";
 import Meeting from "@/views/Meeting.vue";
 import Project from "@/views/Project.vue";
 import Mavae from "@/views/Mavae.vue";
@@ -35,6 +36,7 @@ const titles = {
   Projects: "projects.title",
   Project: "projects.title",
   Meetings: "meetings.title",
+  Study: "study.title",
   Meeting: "meetings.title",
   Mavae: "mavae.title",
   Settings: "sidebar.settings",
@@ -124,6 +126,20 @@ const routes = [
         path: "",
         name: "SharedLinks",
         component: SharedLinks,
+      },
+    ],
+  },
+  {
+    path: "/study",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Study",
+        component: Study,
       },
     ],
   },

@@ -22,6 +22,7 @@ import Move from "./Move.vue";
 import Copy from "./Copy.vue";
 import NewFile from "./NewFile.vue";
 import NewDir from "./NewDir.vue";
+import NewOffice from "./NewOffice.vue";
 import Replace from "./Replace.vue";
 import Share from "./Share.vue";
 import ShareDelete from "./ShareDelete.vue";
@@ -43,6 +44,7 @@ const components = new Map<string, any>([
   ["copy", Copy],
   ["newFile", NewFile],
   ["newDir", NewDir],
+  ["newOffice", NewOffice],
   ["download", Download],
   ["replace", Replace],
   ["share", Share],

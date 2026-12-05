@@ -33,7 +33,10 @@ func NewHandler(
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// wasm-unsafe-eval and blob workers/media: Study labs run Python (Pyodide) in a worker; class audio plays from blobs.
-			w.Header().Set("Content-Security-Policy", `default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src 'self' blob:;`)
+			// The office editor (Collabora) brings its own policy for its pages.
+			if !isOfficePath(r.URL.Path) {
+				w.Header().Set("Content-Security-Policy", `default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src 'self' blob:; frame-src 'self';`)
+			}
 			next.ServeHTTP(w, r)
 		})
 	})
@@ -45,6 +48,11 @@ func NewHandler(
 
 	r.HandleFunc("/health", healthHandler)
 	r.PathPrefix("/static").Handler(static)
+	// The office editor (Collabora) under Drive's own address.
+	office := officeProxy()
+	for _, prefix := range []string{"/browser/", "/hosting/", "/cool/"} {
+		r.PathPrefix(prefix).Handler(office)
+	}
 	r.Handle("/manifest.webmanifest", monkey(manifestHandler, ""))
 	r.NotFoundHandler = index
 
@@ -71,6 +79,12 @@ func NewHandler(
 	api.Handle("/study/upload", monkey(studyUploadHandler, "")).Methods("POST")
 	api.Handle("/study/speech", monkey(studySpeechHandler, "")).Methods("POST")
 	api.Handle("/study/listen", monkey(studyListenHandler, "")).Methods("POST")
+	api.Handle("/office/new", monkey(officeNewHandler, "")).Methods("POST")
+	api.Handle("/office/open", monkey(officeOpenHandler, "")).Methods("GET")
+	wopiInfo, wopiGet, wopiPut := wopiHandlers(store, server)
+	api.HandleFunc("/wopi/files/{id}", wopiInfo).Methods("GET")
+	api.HandleFunc("/wopi/files/{id}/contents", wopiGet).Methods("GET")
+	api.HandleFunc("/wopi/files/{id}/contents", wopiPut).Methods("POST")
 	api.Handle("/mavae/whoami", monkey(mavaeWhoamiHandler, "")).Methods("GET")
 	api.Handle("/mavae/search", monkey(mavaeSearchHandler, "")).Methods("GET")
 	api.Handle("/mavae/file", monkey(mavaeFileHandler, "")).Methods("GET")

@@ -26,6 +26,18 @@
             <i class="material-icons">note_add</i>
             {{ $t("sidebar.newFile") }}
           </button>
+          <button role="menuitem" @click="newAction('newDocx')">
+            <i class="material-icons">description</i>
+            Word document
+          </button>
+          <button role="menuitem" @click="newAction('newXlsx')">
+            <i class="material-icons">table_chart</i>
+            Excel workbook
+          </button>
+          <button role="menuitem" @click="newAction('newPptx')">
+            <i class="material-icons">slideshow</i>
+            PowerPoint presentation
+          </button>
           <hr />
           <button role="menuitem" @click="newAction('uploadFile')">
             <i class="material-icons">upload_file</i>
@@ -260,6 +272,15 @@ export default {
         document.getElementById("upload-input")?.click();
       } else if (kind === "uploadFolder") {
         document.getElementById("upload-folder-input")?.click();
+      } else if (
+        kind === "newDocx" ||
+        kind === "newXlsx" ||
+        kind === "newPptx"
+      ) {
+        this.showHover({
+          prompt: "newOffice",
+          props: { kind: kind.slice(3).toLowerCase() },
+        });
       } else {
         this.showHover(kind);
       }

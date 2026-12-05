@@ -6,5 +6,6 @@ import * as pub from "./pub";
 import search from "./search";
 import commands from "./commands";
 import * as drive from "./drive";
+import * as office from "./office";
 
-export { files, share, users, settings, pub, commands, search, drive };
+export { files, share, users, settings, pub, commands, search, drive, office };

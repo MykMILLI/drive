@@ -39,11 +39,12 @@ import { useLayoutStore } from "@/stores/layout";
 import { office } from "@/api";
 import url from "@/utils/url";
 
-const props = defineProps<{ kind: "docx" | "xlsx" | "pptx" }>();
-
 const $showError = inject<IToastError>("$showError")!;
 const fileStore = useFileStore();
 const layoutStore = useLayoutStore();
+// The Sidebar passes which kind of document through the prompt.
+const kind = ((layoutStore.currentPrompt?.props as { kind?: string } | null)
+  ?.kind ?? "docx") as "docx" | "xlsx" | "pptx";
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
@@ -53,14 +54,14 @@ const names = {
   xlsx: ["Excel workbook", "Workbook"],
   pptx: ["PowerPoint presentation", "Presentation"],
 } as const;
-const title = computed(() => `New ${names[props.kind][0]}`);
-const noun = computed(() => names[props.kind][0].toLowerCase());
-const name = ref<string>(names[props.kind][1]);
+const title = computed(() => `New ${names[kind][0]}`);
+const noun = computed(() => names[kind][0].toLowerCase());
+const name = ref<string>(names[kind][1]);
 const fileName = computed(() =>
   name.value
-    ? name.value.toLowerCase().endsWith(`.${props.kind}`)
+    ? name.value.toLowerCase().endsWith(`.${kind}`)
       ? name.value
-      : `${name.value}.${props.kind}`
+      : `${name.value}.${kind}`
     : ""
 );
 
@@ -76,7 +77,7 @@ const submit = async (event: Event) => {
   uri = uri.replace("//", "/");
 
   try {
-    await office.newDocument(uri, props.kind);
+    await office.newDocument(uri, kind);
     layoutStore.closeHovers();
     router.push({ path: uri });
   } catch (e) {

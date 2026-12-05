@@ -106,9 +106,12 @@ onBeforeUnmount(() => window.removeEventListener("message", onMessage));
 
 <style scoped>
 .office {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  background: var(--background, #fff);
 }
 .office-frame {
   flex: 1;

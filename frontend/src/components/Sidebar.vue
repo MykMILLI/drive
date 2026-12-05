@@ -211,6 +211,11 @@ export default {
           label: this.$t("meetings.nav"),
         },
         {
+          to: "/calendar",
+          icon: "calendar_month",
+          label: "Calendar",
+        },
+        {
           to: "/study",
           icon: "school",
           label: this.$t("study.nav"),

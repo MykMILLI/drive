@@ -16,6 +16,8 @@ import Starred from "@/views/Starred.vue";
 import SharedLinks from "@/views/Shared.vue";
 import Projects from "@/views/Projects.vue";
 import Meetings from "@/views/Meetings.vue";
+import MeetGuest from "@/views/MeetGuest.vue";
+import Calendar from "@/views/Calendar.vue";
 import Study from "@/views/Study.vue";
 import Meeting from "@/views/Meeting.vue";
 import Project from "@/views/Project.vue";
@@ -55,7 +57,13 @@ const routes = [
     path: "/desktop",
     component: Layout,
     meta: { requiresAuth: true },
-    children: [{ path: "", name: "DesktopDownload", component: () => import("@/views/DesktopDownload.vue") }],
+    children: [
+      {
+        path: "",
+        name: "DesktopDownload",
+        component: () => import("@/views/DesktopDownload.vue"),
+      },
+    ],
   },
   {
     path: "/login",
@@ -144,6 +152,18 @@ const routes = [
     ],
   },
   {
+    path: "/calendar",
+    name: "Calendar",
+    component: Calendar,
+    meta: { requiresAuth: true },
+  },
+  {
+    // Public: a guest opens an invite link with no Drive account.
+    path: "/meet/:token",
+    name: "MeetGuest",
+    component: MeetGuest,
+  },
+  {
     path: "/meetings",
     component: Layout,
     meta: {
@@ -226,7 +246,12 @@ const routes = [
             component: () => import("@/views/settings/Backups.vue"),
             meta: { requiresAdmin: true },
           },
-          { path: "backup-automation", name: "BackupAutomation", component: () => import("@/views/settings/BackupAutomation.vue"), meta: { requiresAdmin: true } },
+          {
+            path: "backup-automation",
+            name: "BackupAutomation",
+            component: () => import("@/views/settings/BackupAutomation.vue"),
+            meta: { requiresAdmin: true },
+          },
           {
             path: "profile",
             name: "ProfileSettings",
@@ -330,9 +355,18 @@ const router = createRouter({
 });
 
 router.beforeResolve(async (to, from) => {
-  const title = to.name === "BackupAutomation" ? "Backup scheduling" : to.name === "BackupAdmin" ? "Backup administration" : to.name === "DesktopDownload" ? "Drive Desktop" : to.name === "DesktopConnect" ? "Connect Drive Desktop" : to.name === "SyncDevices"
-    ? "Desktop sync"
-    : i18n.global.t(titles[to.name as keyof typeof titles]);
+  const title =
+    to.name === "BackupAutomation"
+      ? "Backup scheduling"
+      : to.name === "BackupAdmin"
+        ? "Backup administration"
+        : to.name === "DesktopDownload"
+          ? "Drive Desktop"
+          : to.name === "DesktopConnect"
+            ? "Connect Drive Desktop"
+            : to.name === "SyncDevices"
+              ? "Desktop sync"
+              : i18n.global.t(titles[to.name as keyof typeof titles]);
   document.title = title + " - " + name;
 
   const authStore = useAuthStore();

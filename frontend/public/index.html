@@ -45,10 +45,10 @@
     <!-- Inject some variables (the install manifest is served at /manifest.webmanifest) -->
     <script>
       // We can assign JSON directly
-      window.FileBrowser = [{[ .Json ]}];
+      window.Drive = [{[ .Json ]}];
       // Global function to prepend static url
       window.__prependStaticUrl = (url) => {
-        return `${window.FileBrowser.StaticURL}/${url.replace(/^\/+/, "")}`;
+        return `${window.Drive.StaticURL}/${url.replace(/^\/+/, "")}`;
       };
     </script>
 

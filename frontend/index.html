@@ -30,7 +30,7 @@
     <!-- Inject Some Variables and generate the manifest json -->
     <script>
       // We can assign JSON directly
-      window.FileBrowser = {
+      window.Drive = {
         AuthMethod: "json",
         BaseURL: "",
         CSS: false,
@@ -53,11 +53,11 @@
       };
       // Global function to prepend static url
       window.__prependStaticUrl = (url) => {
-        return `${window.FileBrowser.StaticURL}/${url.replace(/^\/+/, "")}`;
+        return `${window.Drive.StaticURL}/${url.replace(/^\/+/, "")}`;
       };
       var dynamicManifest = {
-        name: window.FileBrowser.Name || "Drive",
-        short_name: window.FileBrowser.Name || "Drive",
+        name: window.Drive.Name || "Drive",
+        short_name: window.Drive.Name || "Drive",
         icons: [
           {
             src: window.__prependStaticUrl(
@@ -74,10 +74,10 @@
             type: "image/png",
           },
         ],
-        start_url: window.location.origin + window.FileBrowser.BaseURL,
+        start_url: window.location.origin + window.Drive.BaseURL,
         display: "standalone",
         background_color: "#ffffff",
-        theme_color: window.FileBrowser.Color || "#455a64",
+        theme_color: window.Drive.Color || "#455a64",
       };
 
       const stringManifest = JSON.stringify(dynamicManifest);

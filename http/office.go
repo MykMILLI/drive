@@ -1,6 +1,7 @@
 package fbhttp
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"embed"
@@ -17,6 +18,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -371,6 +374,8 @@ func wopiHandlers(store *storage.Storage, server *settings.Server) (info, get, p
 	return info, get, put
 }
 
+var officeSocketHost = regexp.MustCompile(`(host\s*=\s*"wss?://)[^"/]+`)
+
 // officeProxy serves Collabora's pages and its live connection under Drive's own address.
 func officeProxy() http.Handler {
 	target, err := url.Parse(officeURL())
@@ -380,6 +385,28 @@ func officeProxy() http.Handler {
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = -1
+	director := proxy.Director
+	proxy.Director = func(r *http.Request) {
+		director(r)
+		r.Header.Del("Accept-Encoding") // plain text, so the page below can be adjusted
+	}
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") || resp.Request.Host == "" {
+			return nil
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		if err != nil {
+			return err
+		}
+		// Collabora writes the address it was set up with into its page for the live connection.
+		// Use the one this person is on, so files.millitop.net and drive.millitop.net both work.
+		body = officeSocketHost.ReplaceAll(body, []byte("${1}"+resp.Request.Host))
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		resp.ContentLength = int64(len(body))
+		resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
+		return nil
+	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
 		log.Printf("office: %v", err)
 		http.Error(w, "The office editor isn't available right now.", http.StatusBadGateway)

@@ -1,25 +1,25 @@
-const name: string = window.FileBrowser.Name || "Drive";
-const disableExternal: boolean = window.FileBrowser.DisableExternal;
-const disableUsedPercentage: boolean = window.FileBrowser.DisableUsedPercentage;
-const baseURL: string = window.FileBrowser.BaseURL;
-const staticURL: string = window.FileBrowser.StaticURL;
-const recaptcha: string = window.FileBrowser.ReCaptcha;
-const recaptchaKey: string = window.FileBrowser.ReCaptchaKey;
-const signup: boolean = window.FileBrowser.Signup;
-const version: string = window.FileBrowser.Version;
+const name: string = window.Drive.Name || "Drive";
+const disableExternal: boolean = window.Drive.DisableExternal;
+const disableUsedPercentage: boolean = window.Drive.DisableUsedPercentage;
+const baseURL: string = window.Drive.BaseURL;
+const staticURL: string = window.Drive.StaticURL;
+const recaptcha: string = window.Drive.ReCaptcha;
+const recaptchaKey: string = window.Drive.ReCaptchaKey;
+const signup: boolean = window.Drive.Signup;
+const version: string = window.Drive.Version;
 const logoURL = `${staticURL}/img/logo.svg?v=millitop-brand-1`;
-const noAuth: boolean = window.FileBrowser.NoAuth;
-const authMethod = window.FileBrowser.AuthMethod;
-const logoutPage: string = window.FileBrowser.LogoutPage;
-const loginPage: boolean = window.FileBrowser.LoginPage;
-const theme: UserTheme = window.FileBrowser.Theme;
-const enableThumbs: boolean = window.FileBrowser.EnableThumbs;
-const resizePreview: boolean = window.FileBrowser.ResizePreview;
-const enableExec: boolean = window.FileBrowser.EnableExec;
-const tusSettings = window.FileBrowser.TusSettings;
+const noAuth: boolean = window.Drive.NoAuth;
+const authMethod = window.Drive.AuthMethod;
+const logoutPage: string = window.Drive.LogoutPage;
+const loginPage: boolean = window.Drive.LoginPage;
+const theme: UserTheme = window.Drive.Theme;
+const enableThumbs: boolean = window.Drive.EnableThumbs;
+const resizePreview: boolean = window.Drive.ResizePreview;
+const enableExec: boolean = window.Drive.EnableExec;
+const tusSettings = window.Drive.TusSettings;
 const origin = window.location.origin;
 const tusEndpoint = `/api/tus`;
-const hideLoginButton = window.FileBrowser.HideLoginButton;
+const hideLoginButton = window.Drive.HideLoginButton;
 
 export interface SupabaseConfig {
   URL: string;
@@ -28,7 +28,7 @@ export interface SupabaseConfig {
   AllowLocal: boolean;
 }
 
-const supabase: SupabaseConfig | null = window.FileBrowser.Supabase || null;
+const supabase: SupabaseConfig | null = window.Drive.Supabase || null;
 
 export {
   name,

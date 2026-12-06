@@ -28,7 +28,7 @@ const supabaseHTTPTimeout = 10 * time.Second
 
 // SupabaseAuth authenticates users against a (self-hosted) Supabase Auth
 // server. Users sign in with email + password, a magic link or an OAuth
-// provider configured in Supabase; on first sign-in a matching File Browser
+// provider configured in Supabase; on first sign-in a matching Drive
 // user is provisioned automatically, keyed by email address.
 type SupabaseAuth struct {
 	// URL is the public base URL of the Supabase gateway, e.g.
@@ -47,7 +47,7 @@ type SupabaseAuth struct {
 	Providers []string `json:"providers" yaml:"providers"`
 	// MagicLink enables passwordless sign-in links sent by Supabase.
 	MagicLink bool `json:"magicLink" yaml:"magicLink"`
-	// AllowLocal keeps local File Browser accounts working (e.g. the
+	// AllowLocal keeps local Drive accounts working (e.g. the
 	// original "admin" account) as a break-glass fallback.
 	AllowLocal bool `json:"allowLocal" yaml:"allowLocal"`
 
@@ -290,7 +290,7 @@ func (a *SupabaseAuth) verifyTokenHash(hash string) (*SupabaseUser, error) {
 }
 
 // GetUser validates a Supabase access token by asking the Auth server who it
-// belongs to. This avoids having to share the JWT secret with File Browser.
+// belongs to. This avoids having to share the JWT secret with Drive.
 func (a *SupabaseAuth) GetUser(accessToken string) (*SupabaseUser, error) {
 	req, err := http.NewRequest(http.MethodGet, a.endpoint("/user"), nil)
 	if err != nil {

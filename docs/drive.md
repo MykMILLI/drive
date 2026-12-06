@@ -1,6 +1,6 @@
 # Drive: modern UI, custom share links, and Supabase auth
 
-This fork restyles File Browser as a modern cloud-storage app ("Drive") and adds a few features on top of the upstream code.
+Drive is a modern cloud-storage app built from the open-source File Browser project, with meetings, office editing, a calendar and Mavae's Study classroom added on top.
 
 ## What's new
 
@@ -30,7 +30,7 @@ This fork restyles File Browser as a modern cloud-storage app ("Drive") and adds
    | Flag | Default | Purpose |
    | --- | --- | --- |
    | `--auth.supabaseAllowedDomains=example.com,other.com` | (any) | Only these email domains can sign in |
-   | `--auth.supabaseAllowLocal` | `true` | Keeps local File Browser accounts working as a break-glass login. Set it to `false` once Supabase sign-in works. |
+   | `--auth.supabaseAllowLocal` | `true` | Keeps local Drive accounts working as a break-glass login. Set it to `false` once Supabase sign-in works. |
    | `--auth.supabaseAdmins` | (none) | Comma-separated emails that get admin |
 
    Each flag can also be set as an environment variable with the `FB_` prefix.
@@ -58,7 +58,7 @@ This fork restyles File Browser as a modern cloud-storage app ("Drive") and adds
 
 All three use the same Supabase accounts, so a person signed in to one opens the others without typing a password:
 
-- **Home Hub:** the sidebar's **Open Drive** link (`/go/drive`, optionally `?to=/meetings`). Set `DRIVE_APP_URL` on Home Hub if Drive is not at `https://files.millitop.net`. Home Hub needs its Supabase service role key (it already has one for "Open MILLITOP TV").
+- **Home Hub:** the sidebar's **Open Drive** link (`/go/drive`, optionally `?to=/meetings`). Set `DRIVE_APP_URL` on Home Hub if Drive is not at `https://files.millitop.net` (`https://drive.millitop.net` reaches the same app). Home Hub needs its Supabase service role key (it already has one for "Open MILLITOP TV").
 - **MILLITOP TV server:** `POST /api/device/drive/handoff` returns the one-time Drive link for the signed-in device. Set `DRIVE_PUBLIC_URL` if Drive is elsewhere.
 - **Drive:** `/login?sso=<one-time token>&redirect=/meetings`. The token is a Supabase magic-link token hash. Drive redeems it once against `POST /auth/v1/verify`, removes it from the address bar, and signs the person in.
 

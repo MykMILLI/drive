@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -228,6 +229,17 @@ func joinURL(c *Call, name, email string, moderator bool, now time.Time) (string
 	return base + "/" + c.Room + "?jwt=" + signed, nil
 }
 
+// onThisHost keeps a meeting served by Drive's own /jitsi/ route on whichever Drive address the
+// person is using (files.millitop.net and drive.millitop.net both work), so they stay on one site.
+func onThisHost(raw string, r *http.Request) string {
+	u, err := url.Parse(raw)
+	if err != nil || r.Host == "" || !strings.HasPrefix(u.Path, "/jitsi/") {
+		return raw
+	}
+	u.Host = r.Host
+	return u.String()
+}
+
 // ------------------------------------------------------------------ guest links
 
 type guestClaims struct {
@@ -401,7 +413,7 @@ var callsJoinHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *
 	if err != nil {
 		return renderJSON(w, r, map[string]any{"error": err.Error()})
 	}
-	return renderJSON(w, r, map[string]any{"url": u})
+	return renderJSON(w, r, map[string]any{"url": onThisHost(u, r)})
 })
 
 // callsGuestLinkHandler (host only) makes an expiring address anyone can open to ask to join.
@@ -468,7 +480,7 @@ func guestJoin(w http.ResponseWriter, r *http.Request, s *settings.Settings) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"url": u})
+	_ = json.NewEncoder(w).Encode(map[string]string{"url": onThisHost(u, r)})
 }
 
 // addToHubCalendar puts a scheduled meeting on Home Hub's calendar through MILLITOP.

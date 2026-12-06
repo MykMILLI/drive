@@ -26,6 +26,10 @@ func jitsiProxy() http.Handler {
 			http.Error(w, "Video meetings aren't set up yet.", http.StatusServiceUnavailable)
 		})
 	}
+	canonical := ""
+	if pu, err := url.Parse(callSetting("DRIVE_JITSI_URL", "/config/mavae/jitsi_url")); err == nil {
+		canonical = pu.Host
+	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	director := proxy.Director
 	proxy.Director = func(r *http.Request) {
@@ -41,7 +45,10 @@ func jitsiProxy() http.Handler {
 	proxy.FlushInterval = -1
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		resp.Header.Del("Content-Security-Policy") // Jitsi's pages bring their own policy elsewhere.
-		if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		// The page and its settings name the address Jitsi was set up with; use the one this person
+		// came in on, so files.millitop.net and drive.millitop.net both work (no cross-site sockets).
+		ct := resp.Header.Get("Content-Type")
+		if !strings.HasPrefix(ct, "text/html") && !(strings.Contains(ct, "javascript") && resp.Request.URL.Path == "/config.js") {
 			return nil
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
@@ -50,6 +57,9 @@ func jitsiProxy() http.Handler {
 			return err
 		}
 		body = bytes.Replace(body, []byte(`<base href="/" />`), []byte(`<base href="/jitsi/" />`), 1)
+		if host := resp.Request.Host; host != "" && canonical != "" && host != canonical {
+			body = bytes.ReplaceAll(body, []byte(canonical), []byte(host))
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 		resp.ContentLength = int64(len(body))
 		resp.Header.Set("Content-Length", strconv.Itoa(len(body)))

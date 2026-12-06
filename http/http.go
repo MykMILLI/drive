@@ -49,6 +49,7 @@ func NewHandler(
 	r.HandleFunc("/health", healthHandler)
 	r.PathPrefix("/static").Handler(static)
 	// The office editor (Collabora) under Drive's own address.
+	r.PathPrefix("/jitsi/").Handler(jitsiProxy())
 	office := officeProxy()
 	for _, prefix := range []string{"/browser/", "/hosting/", "/cool/"} {
 		r.PathPrefix(prefix).Handler(office)

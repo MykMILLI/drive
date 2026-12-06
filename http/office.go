@@ -403,5 +403,5 @@ func isOfficePath(p string) bool {
 			return true
 		}
 	}
-	return false
+	return isJitsiPath(p)
 }

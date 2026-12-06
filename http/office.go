@@ -374,6 +374,8 @@ func wopiHandlers(store *storage.Storage, server *settings.Server) (info, get, p
 	return info, get, put
 }
 
+var officeFrameAncestors = regexp.MustCompile(`frame-ancestors[^;]*`)
+
 var officeSocketHost = regexp.MustCompile(`(host\s*=\s*"wss?://)[^"/]+`)
 
 // officeProxy serves Collabora's pages and its live connection under Drive's own address.
@@ -391,6 +393,11 @@ func officeProxy() http.Handler {
 		r.Header.Del("Accept-Encoding") // plain text, so the page below can be adjusted
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
+		// Collabora only lets the address it was set up with embed its editor. Drive shows it on
+		// whichever Drive address the person used (files. or drive.millitop.net), always its own page.
+		if csp := resp.Header.Get("Content-Security-Policy"); csp != "" {
+			resp.Header.Set("Content-Security-Policy", officeFrameAncestors.ReplaceAllString(csp, "frame-ancestors 'self'"))
+		}
 		if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") || resp.Request.Host == "" {
 			return nil
 		}

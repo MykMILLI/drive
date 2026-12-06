@@ -37,6 +37,7 @@ func TestJitsiProxyRewritesBaseAndPrefix(t *testing.T) {
 func TestOfficeProxySwitchesSocketHost(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors files.example.net:* millitop-drive:*")
 		_, _ = w.Write([]byte(`host = "wss://files.example.net"`))
 	}))
 	defer up.Close()
@@ -45,6 +46,9 @@ func TestOfficeProxySwitchesSocketHost(t *testing.T) {
 	rec := httptest.NewRecorder()
 	officeProxy().ServeHTTP(rec, httptest.NewRequest("GET", "http://drive.example.net/browser/dist/cool.html", nil))
 	body, _ := io.ReadAll(rec.Result().Body)
+	if csp := rec.Result().Header.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'self'") || strings.Contains(csp, "files.example.net") {
+		t.Fatalf("frame-ancestors not opened to Drive's own addresses: %s", csp)
+	}
 	if string(body) != `host = "wss://drive.example.net"` {
 		t.Fatalf("socket host not switched: %s", body)
 	}

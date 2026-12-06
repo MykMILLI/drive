@@ -51,6 +51,7 @@ func jitsiProxy() http.Handler {
 		if !strings.HasPrefix(ct, "text/html") && !(strings.Contains(ct, "javascript") && resp.Request.URL.Path == "/config.js") {
 			return nil
 		}
+		resp.Header.Set("Cache-Control", "no-store") // it differs by address, so no shared cache may keep it
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		resp.Body.Close()
 		if err != nil {

@@ -8,6 +8,8 @@ package fbhttp
 //
 //   POST /api/study          {action, args, copy?: {course, title}}  -> MILLITOP's answer
 //   POST /api/study/upload   raw EPUB/PDF/text body, ?name=&audience=
+//   POST /api/study/submit   hand in work as a file: raw body (?name=) or a file in Drive (?path=);
+//                            ?assignmentId=&course=&title= -> graded like typed work
 //
 // Settings: MAVAE_STUDY_URL (or /config/mavae/millitop_url) and the shared key
 // MAVAE_STUDY_KEY (or /config/mavae/drive_bridge_key; the same key is
@@ -320,6 +322,93 @@ var studyUploadHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, err = w.Write(body)
 	return 0, err
+})
+
+const studyMaxSubmission = 25 << 20
+
+// studySubmitHandler hands in work as a file: one uploaded now, or one already in the person's
+// Drive (read as them, under their rules). Mavae reads the text out of it and grades it.
+var studySubmitHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	base, key := studyConfig()
+	if key == "" {
+		return studyFail(w, http.StatusServiceUnavailable, "Study isn't connected to Mavae yet.")
+	}
+	q := r.URL.Query()
+	assignment := strings.TrimSpace(q.Get("assignmentId"))
+	if assignment == "" || len(assignment) > 64 {
+		return studyFail(w, http.StatusBadRequest, "Which assignment is this for?")
+	}
+	name := mavaeOneLine(q.Get("name"), 300)
+	var raw []byte
+	if p := q.Get("path"); p != "" {
+		p = path.Clean("/" + p)
+		if !d.user.Perm.Download || !d.Check(p) {
+			return studyFail(w, http.StatusForbidden, "You can't hand in that file.")
+		}
+		info, err := d.user.Fs.Stat(p)
+		if err != nil || info.IsDir() {
+			return studyFail(w, http.StatusNotFound, "I couldn't find that file in your Drive.")
+		}
+		if info.Size() > studyMaxSubmission {
+			return studyFail(w, http.StatusRequestEntityTooLarge, "That file is too large to hand in (25 MB at most).")
+		}
+		f, err := d.user.Fs.Open(p)
+		if err != nil {
+			return studyFail(w, http.StatusNotFound, "I couldn't open that file.")
+		}
+		raw, err = io.ReadAll(io.LimitReader(f, studyMaxSubmission+1))
+		_ = f.Close()
+		if err != nil {
+			return studyFail(w, http.StatusInternalServerError, "I couldn't read that file.")
+		}
+		name = path.Base(p)
+	} else {
+		if r.ContentLength > studyMaxSubmission {
+			return studyFail(w, http.StatusRequestEntityTooLarge, "That file is too large to hand in (25 MB at most).")
+		}
+		var err error
+		raw, err = io.ReadAll(io.LimitReader(r.Body, studyMaxSubmission+1))
+		if err != nil {
+			return studyFail(w, http.StatusBadRequest, "The file didn't arrive. Please try again.")
+		}
+	}
+	if len(raw) == 0 {
+		return studyFail(w, http.StatusBadRequest, "That file is empty.")
+	}
+	if len(raw) > studyMaxSubmission {
+		return studyFail(w, http.StatusRequestEntityTooLarge, "That file is too large to hand in (25 MB at most).")
+	}
+	if name == "" {
+		name = "work"
+	}
+	fq := url.Values{}
+	fq.Set("assignmentId", assignment)
+	fq.Set("name", name)
+	who, _ := json.Marshal(studyWho(d))
+	ctx, cancel := context.WithTimeout(r.Context(), studyActions["assignment.submit"])
+	defer cancel()
+	req, err := http.NewRequest(http.MethodPost, base+"/api/drive/mavae/study/submit?"+fq.Encode(), bytes.NewReader(raw))
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("x-drive-key", key)
+	req.Header.Set("x-mavae-member", base64.StdEncoding.EncodeToString(who))
+	req.Header.Set("User-Agent", "Drive-Study/1")
+	body, status, ferr := studyForward(ctx, w, req)
+	if ferr != nil {
+		return studyFail(w, status, ferr.Error())
+	}
+	var reply map[string]any
+	if err := json.Unmarshal(body, &reply); err != nil {
+		return studyFail(w, http.StatusBadGateway, "Mavae sent back something unexpected.")
+	}
+	if d.user.Perm.Create {
+		if saved := studySaveCopy(d.user.Fs, d.Check, "assignment.submit", reply, mavaeOneLine(q.Get("course"), 200), mavaeOneLine(q.Get("title"), 200)); saved != "" {
+			reply["saved"] = saved
+		}
+	}
+	return renderJSON(w, r, reply)
 })
 
 // ------------------------------------------------------------------ readable copies

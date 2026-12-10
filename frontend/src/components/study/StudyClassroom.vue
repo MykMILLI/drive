@@ -575,7 +575,7 @@ const elapsed = computed(() =>
 const lateBadge = computed(() => {
   const late = props.cls.session.late_minutes ?? 0;
   return late > 5
-    ? { late: true, text: `Joined ${late} min late` }
+    ? { late: true, text: `Arrived ${late} min late` }
     : { late: false, text: "On time" };
 });
 

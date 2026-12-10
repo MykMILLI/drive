@@ -429,6 +429,27 @@ export const study = {
       throw new Error(readable(e));
     }
   },
+  /** Hand in work as a file: one uploaded now, or one already in this person's Drive. Mavae reads it, then grades it. */
+  async submitFile(
+    assignmentId: string,
+    source: { file: File } | { path: string },
+    course: string,
+    title: string
+  ): Promise<StudyGraded> {
+    const q = new URLSearchParams({ assignmentId, course, title });
+    if ("path" in source) q.set("path", source.path);
+    else q.set("name", source.file.name);
+    try {
+      const res = await fetchURL(`/api/study/submit?${q}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: "file" in source ? source.file : undefined,
+      });
+      return (await res.json()) as StudyGraded;
+    } catch (e) {
+      throw new Error(readable(e));
+    }
+  },
   reportCard: (courseId: string, course: string) =>
     call<StudyReportCard>("report.card", { courseId }, { course }),
   async upload(

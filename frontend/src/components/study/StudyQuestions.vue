@@ -71,20 +71,68 @@ function resultFor(id: string): StudyResult | undefined {
 
 <style scoped>
 .study-questions {
-  padding-left: 1.2rem;
+  list-style: none;
+  counter-reset: q;
+  padding: 0;
+  margin: 0.5rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 .study-question {
-  margin-bottom: 0.9rem;
+  counter-increment: q;
+}
+.study-question > p:first-child {
+  font-weight: 600;
+  margin: 0 0 0.6rem;
+  line-height: 1.5;
+}
+.study-question > p:first-child::before {
+  content: counter(q) ". ";
+  color: var(--accent, #2f6fed);
 }
 .study-choice {
-  display: block;
-  margin: 0.2rem 0;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0.4rem 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--borderPrimary, #e3e7ee);
+  border-radius: 12px;
   cursor: pointer;
+  line-height: 1.4;
+  transition: border-color 0.15s, background 0.15s;
+}
+.study-choice:hover {
+  border-color: var(--accent, #2f6fed);
+}
+.study-choice:has(input:checked) {
+  border-color: var(--accent, #2f6fed);
+  background: var(--accent-soft, rgba(47, 111, 237, 0.1));
+}
+.study-choice input {
+  accent-color: var(--accent, #2f6fed);
+  margin: 0;
+}
+.study-question textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+}
+.study-ok,
+.study-no {
+  margin: 0.5rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  line-height: 1.5;
 }
 .study-ok {
-  color: #2e7d32;
+  color: #1f8a55;
+  background: rgba(48, 164, 108, 0.14);
 }
 .study-no {
-  color: #c62828;
+  color: #c2410c;
+  background: rgba(245, 165, 36, 0.16);
 }
 </style>

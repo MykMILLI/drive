@@ -78,6 +78,7 @@ func NewHandler(
 	api.Handle("/desktop/download", monkey(desktopDownloadHandler, "")).Methods("GET")
 	api.Handle("/study", monkey(studyHandler, "")).Methods("POST")
 	api.Handle("/study/upload", monkey(studyUploadHandler, "")).Methods("POST")
+	api.Handle("/study/submit", monkey(studySubmitHandler, "")).Methods("POST")
 	api.Handle("/study/speech", monkey(studySpeechHandler, "")).Methods("POST")
 	api.Handle("/study/listen", monkey(studyListenHandler, "")).Methods("POST")
 	// Calendar: meetings + Home Hub + calendars added by link.

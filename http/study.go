@@ -57,7 +57,7 @@ var studyActions = map[string]time.Duration{
 	"course.upgrade": 30 * time.Second,
 }
 
-const studyMaxUpload = 40 << 20
+const studyMaxUpload = 90 << 20
 
 func studySetting(env, file string) string {
 	if v := strings.TrimSpace(os.Getenv(env)); v != "" {
@@ -295,14 +295,14 @@ var studyUploadHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		return studyFail(w, http.StatusServiceUnavailable, "Study isn't connected to Mavae yet.")
 	}
 	if r.ContentLength > studyMaxUpload {
-		return studyFail(w, http.StatusRequestEntityTooLarge, "That file is too large (40 MB at most).")
+		return studyFail(w, http.StatusRequestEntityTooLarge, "That file is too large (90 MB at most).")
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, studyMaxUpload+1))
 	if err != nil || len(raw) == 0 {
 		return studyFail(w, http.StatusBadRequest, "No file was sent.")
 	}
 	if len(raw) > studyMaxUpload {
-		return studyFail(w, http.StatusRequestEntityTooLarge, "That file is too large (40 MB at most).")
+		return studyFail(w, http.StatusRequestEntityTooLarge, "That file is too large (90 MB at most).")
 	}
 	q := url.Values{}
 	q.Set("name", mavaeOneLine(r.URL.Query().Get("name"), 300))

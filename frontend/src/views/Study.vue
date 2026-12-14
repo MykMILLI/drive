@@ -344,7 +344,7 @@
             <i class="material-icons" aria-hidden="true">upload_file</i>
             <strong>Add a book</strong>
             <small class="sd-muted"
-              >EPUB, PDF with text (not scanned) or a text file, up to 90
+              >EPUB, PDF with text (not scanned) or a text file, up to 250
               MB.</small
             >
             <input
@@ -2588,8 +2588,8 @@ async function uploadBook() {
     bookInput.value?.click();
     return;
   }
-  if (file.size > 90 * 1024 * 1024) {
-    error.value = "That file is too large (90 MB at most).";
+  if (file.size > 250 * 1024 * 1024) {
+    error.value = "That file is too large (250 MB at most).";
     return;
   }
   const added = await run("upload", () => study.upload(file, audience.value));

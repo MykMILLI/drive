@@ -50,6 +50,11 @@ var studyActions = map[string]time.Duration{
 	"course.schedule": 30 * time.Second, "class.start": 90 * time.Second, "class.ask": 3 * time.Minute,
 	"class.lab": 3 * time.Minute, "class.progress": 30 * time.Second, "class.check": 3 * time.Minute,
 	"class.prepare": 30 * time.Second,
+	// The school: readings, discussions, midterm/final exams, the quality audit and the certificate.
+	// Readings and exams are written by the model (several tries when a draft fails review), so they may take a while.
+	"lesson.reading": 8 * time.Minute, "lesson.discussion": 6 * time.Minute, "discussion.post": 3 * time.Minute,
+	"exam.create": 8 * time.Minute, "course.audit": 30 * time.Second, "course.certificate": 30 * time.Second,
+	"course.upgrade": 30 * time.Second,
 }
 
 const studyMaxUpload = 40 << 20
@@ -529,10 +534,29 @@ func studySaveCopy(fs afero.Fs, allowed func(string) bool, action string, reply 
 		studyBullets(&b, "Strengths", list(rc, "strengths"))
 		studyBullets(&b, "Focus next", list(rc, "focus"))
 		text = b.String()
+	case "lesson.reading":
+		l, rd := obj(reply, "lesson"), obj(reply, "reading")
+		if l == nil || rd == nil || str(rd, "text") == "" {
+			return ""
+		}
+		pos, _ := l["position"].(float64)
+		p = path.Join(courseDir(""), "Readings", fmt.Sprintf("%02d %s.md", int(pos)+1, mavaeStem(str(l, "title"))))
+		var b strings.Builder
+		fmt.Fprintf(&b, "# Reading %d: %s\n\n%s\n", int(pos)+1, str(rd, "title"), str(rd, "text"))
+		studyBullets(&b, "Key terms", list(rd, "key_terms"))
+		studyBullets(&b, "References", list(rd, "references"))
+		text = b.String()
+	case "course.certificate":
+		cert := obj(reply, "certificate")
+		if cert == nil || str(cert, "text") == "" {
+			return ""
+		}
+		p = path.Join(courseDir(""), "Certificate.md")
+		text = str(cert, "text") + "\n"
 	default:
 		return ""
 	}
-	if (action == "assignment.submit" || action == "report.card") && strings.TrimSpace(courseHint) == "" {
+	if (action == "assignment.submit" || action == "report.card" || action == "lesson.reading" || action == "course.certificate") && strings.TrimSpace(courseHint) == "" {
 		return ""
 	}
 	if err := studyWrite(fs, allowed, p, []byte(text)); err != nil {

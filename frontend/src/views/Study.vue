@@ -1339,6 +1339,13 @@
             </div>
           </template>
 
+          <!-- school: readings, discussions, exams, the standard and the certificate -->
+          <StudySchool
+            v-if="pane === 'school'"
+            :course="course"
+            @open-exam="openExam"
+          />
+
           <!-- grades -->
           <template v-if="pane === 'grades'">
             <div class="sd-head">
@@ -1697,6 +1704,7 @@ import { fetch as fetchResource } from "@/api/files";
 import { marked } from "marked";
 import StudyQuestions from "@/components/study/StudyQuestions.vue";
 import StudyClassroom from "@/components/study/StudyClassroom.vue";
+import StudySchool from "@/components/study/StudySchool.vue";
 import {
   study,
   type StudyAssignment,
@@ -1723,6 +1731,7 @@ const panes = [
   { id: "syllabus", label: "Syllabus" },
   { id: "quizzes", label: "Quizzes & tests" },
   { id: "assignments", label: "Assignments" },
+  { id: "school", label: "School" },
   { id: "grades", label: "Grades" },
 ] as const;
 type Pane = (typeof panes)[number]["id"];
@@ -2385,6 +2394,11 @@ async function makeQuiz(kind: "quiz" | "test") {
       { id: made.quiz.id, title: made.quiz.title, kind: made.quiz.kind },
     ];
   }
+}
+
+async function openExam(id: string) {
+  pane.value = "quizzes";
+  await openQuiz(id);
 }
 
 async function openQuiz(id: string) {

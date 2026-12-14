@@ -249,6 +249,93 @@ export interface StudyReportCard {
   saved?: string;
 }
 
+/** A slow job (a reading, discussion or exam being written): ask again after `retry_after` seconds. */
+export interface StudyWorking {
+  preparing: true;
+  retry_after: number;
+  message: string;
+}
+
+/** The school: readings, discussions, exams, the quality audit and the certificate. */
+export interface StudyReading {
+  lesson: { id: string; position: number; title: string };
+  reading: {
+    title: string;
+    text: string;
+    key_terms: string[];
+    references: string[];
+    quality?: { ok: boolean; attempts: number; issues: string[] };
+  };
+  saved?: string;
+}
+export interface StudyPost {
+  id: string;
+  email: string;
+  name: string;
+  prompt: number;
+  body: string;
+  score: number;
+  feedback: string;
+  at: string;
+}
+export interface StudyDiscussion {
+  lesson: { id: string; title: string };
+  prompts: string[];
+  rubric: { criterion: string; description: string }[];
+  posts: StudyPost[];
+}
+export interface StudyAuditIssue {
+  code: string;
+  severity: "error" | "warn";
+  message: string;
+  lesson?: number;
+}
+export interface StudyUpgrade {
+  state: "running" | "done" | "failed";
+  done?: number;
+  total?: number;
+  lesson?: number | null;
+  error?: string | null;
+}
+export interface StudyAudit {
+  upgrade?: StudyUpgrade | null;
+  audit: {
+    ok: boolean;
+    errors: number;
+    warnings: number;
+    standard: string;
+    issues: StudyAuditIssue[];
+    lessons: number;
+    lessonsWithReading: number;
+    lessonsWithDiscussion: number;
+  };
+}
+export interface StudyCertificate {
+  certificate: { id: string; text: string; html: string } | null;
+  missing?: string[];
+  summary: {
+    overall: number | null;
+    letter: string;
+    lessonsDone: number;
+    lessonsTotal: number;
+    midterm: number | null;
+    final: number | null;
+    passPercent: number;
+    standard: string;
+  };
+  saved?: string;
+}
+export interface StudyExam {
+  exam: {
+    role: "midterm" | "final";
+    quizId: string;
+    questions?: number;
+    required?: number;
+    short?: boolean;
+  };
+  existing?: boolean;
+}
+
 async function call<T>(
   action: string,
   args: Record<string, unknown> = {},
@@ -450,6 +537,23 @@ export const study = {
       throw new Error(readable(e));
     }
   },
+  reading: (lessonId: string, course: string) =>
+    call<StudyReading | StudyWorking>("lesson.reading", { lessonId }, { course }),
+  discussion: (lessonId: string) =>
+    call<StudyDiscussion | StudyWorking>("lesson.discussion", { lessonId }),
+  postDiscussion: (lessonId: string, promptIndex: number, body: string) =>
+    call<{ post: StudyPost }>("discussion.post", {
+      lessonId,
+      promptIndex,
+      body,
+    }),
+  createExam: (courseId: string, role: "midterm" | "final") =>
+    call<StudyExam | StudyWorking>("exam.create", { courseId, role }),
+  upgrade: (courseId: string) =>
+    call<{ upgrade: StudyUpgrade }>("course.upgrade", { courseId }),
+  audit: (courseId: string) => call<StudyAudit>("course.audit", { courseId }),
+  certificate: (courseId: string, course: string) =>
+    call<StudyCertificate>("course.certificate", { courseId }, { course }),
   reportCard: (courseId: string, course: string) =>
     call<StudyReportCard>("report.card", { courseId }, { course }),
   async upload(

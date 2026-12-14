@@ -91,3 +91,32 @@ func TestStudyPassesMillitopErrorsOnReadably(t *testing.T) {
 		t.Fatalf("status %d err %v", status, err)
 	}
 }
+
+func TestStudyKeepsReadingsAndCertificates(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	allow := func(string) bool { return true }
+	reading := map[string]any{
+		"lesson":  map[string]any{"position": float64(0), "title": "Zones & policies"},
+		"reading": map[string]any{"title": "Zones", "text": "A zone groups interfaces.", "key_terms": []any{"zone"}, "references": []any{"FortiOS Administration Guide"}},
+	}
+	if p := studySaveCopy(fs, allow, "lesson.reading", reading, "", ""); p != "" {
+		t.Fatalf("reading without a course was saved at %q", p)
+	}
+	p := studySaveCopy(fs, allow, "lesson.reading", reading, "FortiGate 40F", "")
+	b, _ := afero.ReadFile(fs, p)
+	if p != "/Study/FortiGate 40F/Readings/01 Zones policies.md" || !strings.Contains(string(b), "A zone groups interfaces.") || !strings.Contains(string(b), "## Key terms") {
+		t.Fatalf("reading %q = %q", p, b)
+	}
+	p = studySaveCopy(fs, allow, "course.certificate", map[string]any{"certificate": map[string]any{"text": "# Certificate of Completion"}}, "FortiGate 40F", "")
+	if p != "/Study/FortiGate 40F/Certificate.md" {
+		t.Fatalf("certificate path = %q", p)
+	}
+	if p := studySaveCopy(fs, allow, "course.certificate", map[string]any{"certificate": nil}, "FortiGate 40F", ""); p != "" {
+		t.Fatalf("saved a certificate that was not earned: %q", p)
+	}
+	for _, a := range []string{"lesson.reading", "lesson.discussion", "discussion.post", "exam.create", "course.audit", "course.certificate", "course.upgrade"} {
+		if _, ok := studyActions[a]; !ok {
+			t.Fatalf("action %s is not allowed through the proxy", a)
+		}
+	}
+}

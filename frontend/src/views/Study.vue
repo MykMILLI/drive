@@ -4261,5 +4261,39 @@ button.sd-card:hover:not(:disabled) {
     width: 100%;
     justify-content: flex-end;
   }
+  /* Phone reading: lesson first, lesson list underneath. */
+  .sd-reader {
+    gap: 1rem;
+  }
+  .sd-read {
+    order: 1;
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+  .sd-rail {
+    order: 2;
+    flex-basis: 100%;
+    max-height: 14rem;
+  }
+  .sd-read > h1 {
+    font-size: 1.5rem;
+  }
+  .sd-md {
+    font-size: 1.05rem;
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+  }
+  .sd-md :deep(pre) {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .sd-md :deep(img) {
+    max-width: 100%;
+    height: auto;
+  }
+  .sd-rail-item,
+  .sd-back {
+    min-height: 44px;
+  }
 }
 </style>

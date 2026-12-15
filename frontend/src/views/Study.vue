@@ -516,6 +516,39 @@
                 Read lesson {{ course.next_class.lesson.position + 1 }} instead
               </button>
             </template>
+            <button
+              type="button"
+              class="sd-btn sd-btn--soft"
+              @click="showAddStudent = !showAddStudent"
+            >
+              Add a student
+            </button>
+            <form
+              v-if="showAddStudent"
+              class="sd-addstudent"
+              @submit.prevent="addStudent"
+            >
+              <input
+                v-model="studentName"
+                type="text"
+                placeholder="Name (optional)"
+                autocomplete="off"
+              />
+              <input
+                v-model="studentEmail"
+                type="email"
+                placeholder="Email they sign in with"
+                required
+                autocomplete="off"
+              />
+              <button
+                type="submit"
+                class="sd-btn sd-btn--primary"
+                :disabled="busy || !studentEmail"
+              >
+                Add
+              </button>
+            </form>
             <small class="sd-muted sd-center">
               <template v-if="course.next_class?.started"
                 ><strong class="sd-live">● Class is on now</strong> (started
@@ -2098,6 +2131,26 @@ async function run<T>(
   } finally {
     busy.value = false;
     busyLabel.value = "";
+  }
+}
+
+const showAddStudent = ref(false);
+const studentName = ref("");
+const studentEmail = ref("");
+
+async function addStudent() {
+  const courseId = course.value?.course.id;
+  if (!courseId) return;
+  const email = studentEmail.value.trim();
+  const name = studentName.value.trim();
+  const done = await run("enrol", () =>
+    study.enrolStudent(courseId, email, name)
+  );
+  if (done?.enrolled) {
+    notice.value = `${email} can now take this class.`;
+    studentEmail.value = "";
+    studentName.value = "";
+    showAddStudent.value = false;
   }
 }
 
@@ -4232,6 +4285,21 @@ button.sd-card:hover:not(:disabled) {
 }
 .sd-pick .material-icons {
   color: var(--sd-mut);
+}
+
+.sd-addstudent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.sd-addstudent input {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--sd-line);
+  border-radius: 10px;
+  background: var(--sd-card);
+  color: inherit;
+  font: inherit;
+  min-height: 44px;
 }
 
 @media (max-width: 720px) {

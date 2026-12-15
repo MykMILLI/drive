@@ -378,6 +378,8 @@ export const study = {
     framework?: "college" | "professional";
   }) => call<StudyCourse | StudyFrameworkAsk>("course.create", args),
   course: (courseId: string) => call<StudyCourse>("course.get", { courseId }),
+  enrolStudent: (courseId: string, email: string, name: string) =>
+    call<{ enrolled: boolean }>("course.enrol", { courseId, email, name }),
   rebuild: (courseId: string) =>
     call<StudyCourse>("course.rebuild", { courseId }),
   startLesson: (lessonId: string) =>

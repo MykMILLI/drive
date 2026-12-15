@@ -341,6 +341,21 @@
         </div>
         <div class="sd-grid sd-grid--books">
           <div class="sd-card sd-upload">
+            <i class="material-icons" aria-hidden="true">school</i>
+            <strong>Import a finished class</strong>
+            <small class="sd-muted"
+              >A class file (.json) written for Mavae. It is checked against
+              the school standard and added to My learning.</small
+            >
+            <input
+              ref="classInput"
+              type="file"
+              class="sd-file"
+              accept=".json,application/json"
+              @change="importChosen"
+            />
+          </div>
+          <div class="sd-card sd-upload">
             <i class="material-icons" aria-hidden="true">upload_file</i>
             <strong>Add a book</strong>
             <small class="sd-muted"
@@ -2580,6 +2595,29 @@ async function makeReportCard() {
 
 function bookChosen() {
   bookName.value = bookInput.value?.files?.[0]?.name ?? "";
+}
+
+const classInput = ref<HTMLInputElement | null>(null);
+async function importChosen() {
+  const file = classInput.value?.files?.[0];
+  if (!file) return;
+  if (file.size > 6 * 1024 * 1024) {
+    error.value = "That class file is too large (6 MB at most).";
+    return;
+  }
+  let pack: unknown;
+  try {
+    pack = JSON.parse(await file.text());
+  } catch {
+    error.value = "That file isn't a class file (it isn't valid JSON).";
+    return;
+  }
+  const done = await run("upload", () => study.importClass(pack));
+  if (classInput.value) classInput.value.value = "";
+  if (done) {
+    notice.value = `Added "${done.course.title}": ${done.lessons} lessons, ${done.exams} exams. Find it under My learning.`;
+    await loadLibrary();
+  }
 }
 
 async function uploadBook() {

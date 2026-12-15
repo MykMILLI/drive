@@ -551,6 +551,14 @@ export const study = {
     call<StudyExam | StudyWorking>("exam.create", { courseId, role }),
   upgrade: (courseId: string) =>
     call<{ upgrade: StudyUpgrade }>("course.upgrade", { courseId }),
+  importClass: (pack: unknown, replace = false) =>
+    call<{
+      course: { id: string; title: string };
+      lessons: number;
+      quizzes: number;
+      exams: number;
+      assignments: number;
+    }>("course.import", { pack, replace }),
   audit: (courseId: string) => call<StudyAudit>("course.audit", { courseId }),
   certificate: (courseId: string, course: string) =>
     call<StudyCertificate>("course.certificate", { courseId }, { course }),

@@ -55,6 +55,7 @@ var studyActions = map[string]time.Duration{
 	"lesson.reading": 8 * time.Minute, "lesson.discussion": 6 * time.Minute, "discussion.post": 3 * time.Minute,
 	"exam.create": 8 * time.Minute, "course.audit": 30 * time.Second, "course.certificate": 30 * time.Second,
 	"course.upgrade": 30 * time.Second,
+	"course.import":  60 * time.Second,
 }
 
 const studyMaxUpload = 250 << 20

@@ -51,7 +51,7 @@ type CalEvent struct {
 	Start    string `json:"start"`
 	End      string `json:"end"`
 	AllDay   bool   `json:"allDay"`
-	Source   string `json:"source"` // calls | hub | feed:<id>
+	Source   string `json:"source"` // calls | hub | own | feed:<id> | dav:<id>
 	Color    string `json:"color"`
 	Location string `json:"location,omitempty"`
 	CallID   string `json:"callId,omitempty"`
@@ -519,8 +519,23 @@ var calendarEventsHandler = withUser(func(w http.ResponseWriter, r *http.Request
 		})
 	}
 
+	// Events that phone and desktop calendar apps saved into the Drive calendar.
+	events = append(events, ownCalendarEvents(email, from, to)...)
+
 	var wg sync.WaitGroup
 	var mu sync.Mutex
+	// Other CalDAV accounts (iCloud, Nextcloud, Fastmail...) the person connected.
+	if len(connectHub.Load(email).Accounts) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, more := linkedAccountEvents(r.Context(), d, email, from, to)
+			mu.Lock()
+			defer mu.Unlock()
+			events = append(events, got...)
+			notes = append(notes, more...)
+		}()
+	}
 	if src.Hub && strings.Contains(email, "@") {
 		wg.Add(1)
 		go func() {

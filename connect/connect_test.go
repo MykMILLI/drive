@@ -108,8 +108,9 @@ func TestFeedToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = h.Remember("me@example.com", "Me@Example.com")
 	email, err := h.ResolveFeed(tok, "1.1.1.1")
-	if err != nil || email != "me@example.com" {
+	if err != nil || email != "Me@Example.com" {
 		t.Fatalf("%q %v", email, err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(h.dir(), Key("me@example.com")+".conn.json"))

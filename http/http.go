@@ -55,6 +55,14 @@ func NewHandler(
 		r.PathPrefix(prefix).Handler(office)
 	}
 	r.Handle("/manifest.webmanifest", monkey(manifestHandler, ""))
+	// Other apps: files over WebDAV, calendars over CalDAV, and a private subscription link.
+	// They sign in with app passwords made in Settings.
+	r.Handle("/dav", monkey(webdavHandler, ""))
+	r.PathPrefix("/dav/").Handler(monkey(webdavHandler, ""))
+	r.Handle("/caldav", monkey(caldavHandler, ""))
+	r.PathPrefix("/caldav/").Handler(monkey(caldavHandler, ""))
+	r.Handle("/.well-known/caldav", http.RedirectHandler("/caldav/", http.StatusMovedPermanently))
+	r.Handle("/cal/{token}.ics", monkey(calFeedHandler, "")).Methods("GET")
 	r.NotFoundHandler = index
 
 	api := r.PathPrefix("/api").Subrouter()
@@ -87,6 +95,14 @@ func NewHandler(
 	api.Handle("/calendar/hub", monkey(calendarHubToggleHandler, "")).Methods("PUT")
 	api.Handle("/calendar/feeds", monkey(calendarAddFeedHandler, "")).Methods("POST")
 	api.Handle("/calendar/feeds/{id}", monkey(calendarRemoveFeedHandler, "")).Methods("DELETE")
+	// Settings > Connect apps: app passwords, subscription link, linked calendar accounts.
+	api.Handle("/connect", monkey(connectGetHandler, "")).Methods("GET")
+	api.Handle("/connect/passwords", monkey(connectPasswordCreateHandler, "")).Methods("POST")
+	api.Handle("/connect/passwords/{id}", monkey(connectPasswordDeleteHandler, "")).Methods("DELETE")
+	api.Handle("/connect/subscription", monkey(connectFeedCreateHandler, "")).Methods("POST")
+	api.Handle("/connect/subscription", monkey(connectFeedDeleteHandler, "")).Methods("DELETE")
+	api.Handle("/connect/accounts", monkey(connectAccountCreateHandler, "")).Methods("POST")
+	api.Handle("/connect/accounts/{id}", monkey(connectAccountDeleteHandler, "")).Methods("DELETE")
 	// Video meetings (self-hosted Jitsi, token-only).
 	api.Handle("/calls/guest/{token}", monkey(callsGuestPublic, "")).Methods("GET", "POST")
 	api.Handle("/calls", monkey(callsListHandler, "")).Methods("GET")

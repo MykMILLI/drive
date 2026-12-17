@@ -50,6 +50,7 @@ type Account struct {
 // State is everything kept for one person (besides their own calendar events).
 type State struct {
 	Email     string     `json:"email"`
+	Username  string     `json:"username,omitempty"` // the Drive account name, as spelled there
 	Passwords []Password `json:"passwords,omitempty"`
 	Feed      *FeedToken `json:"feed,omitempty"`
 	Accounts  []Account  `json:"accounts,omitempty"`
@@ -132,10 +133,35 @@ func (h *Hub) Update(email string, fn func(*State) error) error {
 	s := h.loadLocked(key)
 	s.Email = strings.ToLower(strings.TrimSpace(email))
 	if err := fn(&s); err != nil {
+		if err == errNoChange {
+			return nil
+		}
 		return err
 	}
 	return writeJSON(h.path(key, "conn"), s)
 }
+
+// Remember keeps how the Drive account's name is spelled, so a lowercase email typed into a
+// phone can be matched back to the account.
+func (h *Hub) Remember(email, username string) error {
+	return h.Update(email, func(s *State) error {
+		if s.Username == username {
+			return errNoChange
+		}
+		s.Username = username
+		return nil
+	})
+}
+
+// Username returns the remembered account name, or email if none was kept.
+func (h *Hub) Username(email string) string {
+	if s := h.Load(email); s.Username != "" {
+		return s.Username
+	}
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+var errNoChange = errors.New("no change")
 
 var errTooMany = errors.New("too many sign-in attempts; wait a few minutes")
 

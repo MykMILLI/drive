@@ -28,7 +28,7 @@ func (h *Hub) RevokeFeedToken(email string) error {
 	return h.Update(email, func(s *State) error { s.Feed = nil; return nil })
 }
 
-// ResolveFeed finds whose calendar a subscription token opens.
+// ResolveFeed finds whose calendar a subscription token opens and returns their Drive account name.
 func (h *Hub) ResolveFeed(token, ip string) (string, error) {
 	if h.throttled("feed|"+ip, false) {
 		return "", errTooMany
@@ -42,6 +42,9 @@ func (h *Hub) ResolveFeed(token, ip string) (string, error) {
 	if st.Feed == nil || st.Email == "" || subtle.ConstantTimeCompare([]byte(st.Feed.Digest), []byte(digestOf(secret))) != 1 {
 		h.throttled("feed|"+ip, true)
 		return "", errors.New("no such calendar")
+	}
+	if st.Username != "" {
+		return st.Username, nil
 	}
 	return st.Email, nil
 }

@@ -20,6 +20,11 @@
               Desktop sync
             </li>
           </router-link>
+          <router-link to="/settings/connect-apps">
+            <li :class="{ active: $route.path === '/settings/connect-apps' }">
+              Connect apps
+            </li>
+          </router-link>
           <router-link to="/desktop">
             <li :class="{ active: $route.path === '/desktop' }">Desktop app</li>
           </router-link>

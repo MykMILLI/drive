@@ -20,6 +20,8 @@ type Client struct {
 	HTTP     *http.Client
 	Username string
 	Password string
+	// Insecure allows plain http. Leave it off: the password would cross the network in the clear.
+	Insecure bool
 }
 
 // RemoteCalendar is one calendar found on a server.
@@ -72,6 +74,9 @@ func (c *Client) do(ctx context.Context, method, rawURL string, depth string, bo
 		}
 		if depth != "" {
 			req.Header.Set("Depth", depth)
+		}
+		if cur.Scheme != "https" && !c.Insecure {
+			return nil, nil, nil, errors.New("the server tried to move to an address that isn't https")
 		}
 		if sameSite(origin, cur) {
 			req.SetBasicAuth(c.Username, c.Password)

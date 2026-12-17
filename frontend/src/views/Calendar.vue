@@ -129,6 +129,11 @@
           format" (or "Publish calendar") and paste that link here. It stays
           private to your Drive.
         </p>
+        <p class="cal-sub">
+          To see this calendar on your phone, or to bring in iCloud, Fastmail or
+          Nextcloud calendars,
+          <router-link to="/settings/connect-apps">connect apps</router-link>.
+        </p>
         <p v-if="error" class="cal-err" role="alert">{{ error }}</p>
       </section>
     </div>
@@ -227,6 +232,8 @@ const timeLabel = (e: cal.CalEvent) =>
 function sourceName(e: cal.CalEvent): string {
   if (e.source === "calls") return "Video meeting";
   if (e.source === "hub") return "Home Hub";
+  if (e.source === "own") return "Drive calendar (phone and desktop apps)";
+  if (e.source.startsWith("dav:")) return "Linked calendar account";
   return (
     src.value.feeds.find((f) => `feed:${f.id}` === e.source)?.name ?? "Calendar"
   );

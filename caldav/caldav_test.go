@@ -326,7 +326,7 @@ func remote(t *testing.T, redirect bool) *httptest.Server {
 func TestClientDiscoverAndEvents(t *testing.T) {
 	for _, redirect := range []bool{false, true} {
 		srv := remote(t, redirect)
-		c := &Client{HTTP: NewHTTPClient(http.DefaultTransport, 5*time.Second), Username: "me", Password: "app-pw"}
+		c := &Client{HTTP: NewHTTPClient(http.DefaultTransport, 5*time.Second), Username: "me", Password: "app-pw", Insecure: true}
 		addr := srv.URL + "/dav/"
 		if redirect {
 			addr = srv.URL // front door: needs /.well-known/caldav and a redirect that keeps PROPFIND
@@ -342,7 +342,7 @@ func TestClientDiscoverAndEvents(t *testing.T) {
 		if err != nil || len(evs) != 1 || !strings.Contains(evs[0], "Dentist") {
 			t.Fatalf("redirect=%v: %v %v", redirect, err, evs)
 		}
-		bad := &Client{HTTP: c.HTTP, Username: "me", Password: "wrong"}
+		bad := &Client{HTTP: c.HTTP, Username: "me", Password: "wrong", Insecure: true}
 		if _, err := bad.Discover(context.Background(), addr); err == nil || !strings.Contains(err.Error(), "refused") {
 			t.Fatalf("wrong password error: %v", err)
 		}
@@ -367,9 +367,20 @@ func TestSignInNotSentToOtherSites(t *testing.T) {
 		http.Redirect(w, r, strings.Replace(other.URL, "127.0.0.1", "localhost", 1)+"/x", http.StatusTemporaryRedirect)
 	}))
 	defer first.Close()
-	c := &Client{HTTP: NewHTTPClient(http.DefaultTransport, 3*time.Second), Username: "me", Password: "secret"}
+	c := &Client{HTTP: NewHTTPClient(http.DefaultTransport, 3*time.Second), Username: "me", Password: "secret", Insecure: true}
 	_, _ = c.Discover(context.Background(), first.URL)
 	if leaked {
 		t.Fatal("credentials were sent to a different site")
+	}
+}
+
+func TestPlainHTTPRefusedByDefault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("a request was sent over plain http")
+	}))
+	defer srv.Close()
+	c := &Client{HTTP: NewHTTPClient(http.DefaultTransport, time.Second), Username: "me", Password: "pw"}
+	if _, err := c.Discover(context.Background(), srv.URL); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Fatalf("err: %v", err)
 	}
 }

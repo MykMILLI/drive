@@ -236,6 +236,11 @@ const routes = [
             component: () => import("@/views/settings/Devices.vue"),
           },
           {
+            path: "connect-apps",
+            name: "ConnectApps",
+            component: () => import("@/views/settings/ConnectApps.vue"),
+          },
+          {
             path: "connect-desktop",
             name: "DesktopConnect",
             component: () => import("@/views/settings/ConnectDesktop.vue"),
@@ -366,7 +371,9 @@ router.beforeResolve(async (to, from) => {
             ? "Connect Drive Desktop"
             : to.name === "SyncDevices"
               ? "Desktop sync"
-              : i18n.global.t(titles[to.name as keyof typeof titles]);
+              : to.name === "ConnectApps"
+                ? "Connect apps"
+                : i18n.global.t(titles[to.name as keyof typeof titles]);
   document.title = title + " - " + name;
 
   const authStore = useAuthStore();
